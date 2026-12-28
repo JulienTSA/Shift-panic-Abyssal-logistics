@@ -1,0 +1,9 @@
+{
+  "id": "shift-01",
+  "title": "Quai Nord — Brume d'encre",
+  "maxTurns": 8,
+  "initialConsumables": 24,
+  "initialPanic": 15,
+  "panicThreshold": 75,
+  "bufferRigId": "rig-shield"
+}
