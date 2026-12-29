@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Shift Panic: Abyssal Logistics</title>
+    <title>Shift Panic: Abyssal Logistics — Canvas Drag</title>
     <style>
       :root {
-        --bg: #0b1220;
-        --panel: #131c2e;
-        --border: #26334d;
-        --text: #e2e8f0;
-        --muted: #94a3b8;
+        --bg: #070d18;
+        --panel: #101a2d;
+        --border: #253654;
+        --text: #e6eef8;
+        --muted: #93a6c4;
         --accent: #38bdf8;
         --ok: #22c55e;
         --warn: #f59e0b;
@@ -24,241 +24,250 @@
         font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
         background: var(--bg);
         color: var(--text);
-        line-height: 1.45;
+        line-height: 1.4;
       }
-      .container {
-        max-width: 960px;
+      .wrap {
+        max-width: 1020px;
         margin: 0 auto;
-        padding: 20px 16px 40px;
+        padding: 16px 14px 36px;
       }
       header {
         display: flex;
         flex-wrap: wrap;
         justify-content: space-between;
         align-items: center;
-        gap: 12px;
-        margin-bottom: 18px;
+        gap: 10px;
+        margin-bottom: 12px;
       }
       h1 {
         margin: 0;
-        font-size: 1.35rem;
+        font-size: 1.25rem;
+        letter-spacing: 0.02em;
       }
-      .subtitle {
+      .sub {
         margin: 2px 0 0;
         color: var(--muted);
-        font-size: 0.9rem;
+        font-size: 0.85rem;
       }
-      .stats {
+      .hud {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-        gap: 10px;
-        margin-bottom: 16px;
+        grid-template-columns: repeat(4, minmax(110px, 1fr));
+        gap: 8px;
+        margin-bottom: 12px;
       }
       .card {
         background: var(--panel);
         border: 1px solid var(--border);
         border-radius: 10px;
-        padding: 12px 14px;
+        padding: 10px 12px;
       }
-      .stat-label {
-        font-size: 0.78rem;
-        color: var(--muted);
+      .k {
+        font-size: 0.72rem;
         text-transform: uppercase;
-        letter-spacing: 0.04em;
+        color: var(--muted);
+        letter-spacing: 0.05em;
       }
-      .stat-val {
-        font-size: 1.4rem;
+      .v {
+        font-size: 1.25rem;
         font-weight: 700;
         margin-top: 2px;
       }
       .bar {
-        height: 8px;
-        background: #1e293b;
+        height: 6px;
         border-radius: 99px;
+        background: #1c2b45;
         overflow: hidden;
-        margin-top: 8px;
+        margin-top: 6px;
       }
-      .bar > span {
+      .bar > i {
         display: block;
         height: 100%;
         width: 0%;
-        background: var(--ok);
         transition: width 0.2s ease, background 0.2s ease;
       }
-      .controls {
+      .stage-card {
+        padding: 10px;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 16 / 9;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: #0b1526;
+        touch-action: none;
+        cursor: grab;
+      }
+      canvas.dragging {
+        cursor: grabbing;
+      }
+      .bench {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+        align-items: center;
+      }
+      .bench-title {
+        font-size: 0.78rem;
+        color: var(--muted);
+        margin-right: 4px;
+      }
+      .chip {
+        border: 1px solid var(--border);
+        background: #15233c;
+        color: var(--text);
+        border-radius: 999px;
+        padding: 5px 10px;
+        font-size: 0.8rem;
+        cursor: pointer;
+      }
+      .chip.active {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px var(--accent);
+      }
+      .controls,
+      .top-controls {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
         align-items: center;
-        margin-bottom: 16px;
+      }
+      .controls {
+        margin-top: 10px;
       }
       input[type='number'] {
-        width: 110px;
-        padding: 8px 10px;
+        width: 96px;
+        padding: 7px 9px;
         border-radius: 8px;
         border: 1px solid var(--border);
-        background: #0f172a;
+        background: #0b1322;
         color: var(--text);
       }
       button {
-        padding: 8px 14px;
+        padding: 8px 13px;
         border-radius: 8px;
         border: 1px solid var(--border);
-        background: #1e293b;
+        background: #1b2c49;
         color: var(--text);
         font-weight: 600;
         cursor: pointer;
       }
       button.primary {
         background: var(--accent);
-        color: #082f49;
+        color: #06253b;
         border-color: transparent;
       }
       button:disabled {
         opacity: 0.45;
         cursor: not-allowed;
       }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 0.92rem;
-      }
-      th,
-      td {
-        padding: 8px;
-        border-bottom: 1px solid var(--border);
-        text-align: left;
-      }
-      th {
-        color: var(--muted);
+      .banner {
+        margin-top: 8px;
+        min-height: 20px;
+        font-size: 0.88rem;
         font-weight: 600;
-        font-size: 0.8rem;
-      }
-      select {
-        width: 100%;
-        padding: 6px 8px;
-        border-radius: 6px;
-        border: 1px solid var(--border);
-        background: #0f172a;
-        color: var(--text);
+        color: var(--warn);
       }
       .log {
-        max-height: 240px;
+        margin-top: 12px;
+        max-height: 185px;
         overflow-y: auto;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 0.82rem;
-        background: #090e1a;
+        font-size: 0.8rem;
+        background: #080f1c;
         border: 1px solid var(--border);
         border-radius: 8px;
-        padding: 10px;
+        padding: 8px 10px;
       }
-      .log-entry {
-        padding: 3px 0;
-        border-bottom: 1px dashed #1e293b;
+      .log-row {
+        padding: 2px 0;
+        border-bottom: 1px dashed #19263d;
       }
-      .badge {
+      .tag {
         display: inline-block;
         padding: 1px 6px;
         border-radius: 4px;
-        font-size: 0.75rem;
+        font-size: 0.72rem;
         font-weight: 700;
         margin-right: 6px;
       }
-      .badge.RUN_STARTED,
-      .badge.SLOT_CLEARED {
+      .tag.RUN_STARTED,
+      .tag.SLOT_CLEARED {
         background: #064e3b;
         color: #6ee7b7;
       }
-      .badge.PANIC_CONTACT,
-      .badge.STOCK_EMPTY {
+      .tag.PANIC_CONTACT,
+      .tag.STOCK_EMPTY {
         background: #7f1d1d;
         color: #fca5a5;
       }
-      .badge.UNDO_APPLIED {
+      .tag.UNDO_APPLIED {
         background: #78350f;
         color: #fcd34d;
-      }
-      .grid-2 {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 14px;
-      }
-      .status-banner {
-        margin-top: 10px;
-        font-weight: 600;
-        color: var(--warn);
       }
     </style>
   </head>
   <body>
-    <div class="container">
+    <div class="wrap">
       <header>
         <div>
           <h1>Shift Panic: Abyssal Logistics</h1>
-          <p class="subtitle">Quai Nord — Brume d'encre (Scénario shift-01)</p>
+          <p class="sub">
+            Glisse librement un bonhomme ou un engin d'un quai à l'autre (ou tape un pion puis un quai).
+          </p>
         </div>
-        <div class="controls" style="margin: 0">
-          <label for="seedInput" style="font-size: 0.85rem; color: var(--muted)">Seed</label>
-          <input id="seedInput" type="number" value="42069" min="1" />
-          <button id="btnReset">Nouvelle partie</button>
+        <div class="top-controls">
+          <label for="seedInput" class="sub">Seed</label>
+          <input id="seedInput" type="number" min="1" value="42069" />
+          <button id="btnReset">Reset</button>
         </div>
       </header>
 
-      <section class="stats">
+      <section class="hud">
         <div class="card">
-          <div class="stat-label">Créneau / Tour</div>
-          <div class="stat-val" id="statTurn">0 / 8</div>
+          <div class="k">Tour</div>
+          <div class="v" id="hudTurn">0 / 8</div>
         </div>
         <div class="card">
-          <div class="stat-label">Score SLA</div>
-          <div class="stat-val" id="statSla">100</div>
+          <div class="k">Score SLA</div>
+          <div class="v" id="hudSla">100</div>
         </div>
         <div class="card">
-          <div class="stat-label">Stock consommables</div>
-          <div class="stat-val" id="statStock">24</div>
+          <div class="k">Stock</div>
+          <div class="v" id="hudStock">24</div>
         </div>
         <div class="card">
-          <div class="stat-label">Panique (seuil 75%)</div>
-          <div class="stat-val" id="statPanic">15%</div>
-          <div class="bar"><span id="panicBar"></span></div>
+          <div class="k">Panique (seuil 75%)</div>
+          <div class="v" id="hudPanic">15%</div>
+          <div class="bar"><i id="panicBar"></i></div>
         </div>
       </section>
 
-      <div class="grid-2">
-        <section class="card">
-          <h2 style="margin: 0 0 10px; font-size: 1rem">Affectations des quais</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Quai</th>
-                <th>Équipe</th>
-                <th>Engin</th>
-                <th>Créneau</th>
-              </tr>
-            </thead>
-            <tbody id="dockRows"></tbody>
-          </table>
+      <section class="card stage-card">
+        <canvas id="stage" width="960" height="540"></canvas>
 
-          <div class="controls" style="margin-top: 14px; margin-bottom: 0">
-            <button id="btnStep" class="primary">Valider le créneau (+1 tour)</button>
-            <button id="btnUndo">Undo (Rollback)</button>
-            <button id="btnExport">Exporter JSON</button>
-            <button id="btnShare">Copier lien seed</button>
-          </div>
-          <div id="statusBanner" class="status-banner"></div>
-        </section>
+        <div class="bench" id="bench">
+          <span class="bench-title">Pions rapides :</span>
+        </div>
 
-        <section class="card">
-          <h2 style="margin: 0 0 10px; font-size: 1rem">Journal d'audit</h2>
-          <div class="log" id="auditLog"></div>
-        </section>
-      </div>
+        <div class="controls">
+          <button id="btnStep" class="primary">Lancer créneau (+1 tour)</button>
+          <button id="btnUndo">Undo</button>
+          <button id="btnSlot">Changer créneau quai</button>
+          <button id="btnExport">Export JSON</button>
+          <button id="btnShare">Copier lien</button>
+        </div>
+        <div class="banner" id="banner"></div>
+      </section>
+
+      <section class="card log" id="log"></section>
     </div>
 
     <script>
       const SCENARIO = {
         id: 'shift-01',
-        title: "Quai Nord — Brume d'encre",
         maxTurns: 8,
         initialConsumables: 24,
         initialPanic: 15,
@@ -266,10 +275,18 @@
         bufferRigId: 'rig-shield',
       };
 
-      const DOCKS = [
+      const SLOTS = ['06:00', '08:30', '10:45', '12:00'];
+
+      const DOCK_DEFAULTS = [
         { dockId: 'dock-1', crewId: 'hum-1', rigId: 'rig-shield', slot: '06:00' },
         { dockId: 'dock-2', crewId: 'hum-2', rigId: 'rig-forklift', slot: '08:30' },
         { dockId: 'dock-3', crewId: 'hum-3', rigId: 'rig-shield', slot: '10:45' },
+      ];
+
+      const DOCK_RECTS = [
+        { x: 48, y: 92, w: 268, h: 310 },
+        { x: 346, y: 92, w: 268, h: 310 },
+        { x: 644, y: 92, w: 268, h: 310 },
       ];
 
       function createSeededRng(seed) {
@@ -282,7 +299,7 @@
         };
       }
 
-      function cloneSnapshot(st) {
+      function cloneSnap(st) {
         return {
           seed: st.seed,
           turn: st.turn,
@@ -295,16 +312,13 @@
 
       function createInitialState(seed) {
         return {
-          scenarioId: SCENARIO.id,
-          maxTurns: SCENARIO.maxTurns,
-          panicThreshold: SCENARIO.panicThreshold,
-          bufferRigId: SCENARIO.bufferRigId,
+          ...SCENARIO,
           seed,
           turn: 0,
           slaScore: 100,
           panicLevel: SCENARIO.initialPanic,
           consumables: SCENARIO.initialConsumables,
-          assignments: DOCKS.map((d) => ({ ...d })),
+          assignments: DOCK_DEFAULTS.map((d) => ({ ...d })),
           history: [],
           auditLog: [
             {
@@ -319,7 +333,7 @@
       function stepTurn(st, nextAssignments) {
         const rng = createSeededRng(st.seed + st.turn * 7919);
         const breakdownRoll = rng();
-        const history = [...st.history.slice(-19), cloneSnapshot(st)];
+        const history = [...st.history.slice(-19), cloneSnap(st)];
 
         const hasDirectContact = nextAssignments.some(
           (a) => a.crewId.startsWith('hum-') && a.rigId !== st.bufferRigId
@@ -363,77 +377,391 @@
 
       function undoTurn(st) {
         if (st.history.length === 0) return st;
-        const previous = st.history[st.history.length - 1];
+        const prev = st.history[st.history.length - 1];
         return {
           ...st,
-          ...cloneSnapshot(previous),
+          ...cloneSnap(prev),
           history: st.history.slice(0, -1),
           auditLog: [
             ...st.auditLog,
             {
-              turn: previous.turn,
+              turn: prev.turn,
               code: 'UNDO_APPLIED',
-              detail: `Rollback vers le créneau ${previous.turn}`,
+              detail: `Rollback vers le créneau ${prev.turn}`,
             },
           ],
         };
       }
 
-      const urlSeed = Number(new URLSearchParams(window.location.search).get('seed'));
-      const initialSeed = Number.isFinite(urlSeed) && urlSeed > 0 ? urlSeed : 42069;
-      let state = createInitialState(initialSeed);
-
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+      const banner = document.getElementById('banner');
       const seedInput = document.getElementById('seedInput');
+
+      const urlSeed = Number(new URLSearchParams(location.search).get('seed'));
+      const initialSeed = Number.isFinite(urlSeed) && urlSeed > 0 ? urlSeed : 42069;
       seedInput.value = String(initialSeed);
-      const dockRows = document.getElementById('dockRows');
-      const btnStep = document.getElementById('btnStep');
-      const btnUndo = document.getElementById('btnUndo');
-      const statusBanner = document.getElementById('statusBanner');
 
-      function renderDockControls() {
-        dockRows.innerHTML = '';
-        state.assignments.forEach((a, idx) => {
-          const tr = document.createElement('tr');
-          tr.innerHTML = `
-            <td><strong>${a.dockId}</strong></td>
-            <td>
-              <select data-idx="${idx}" data-field="crewId">
-                <option value="hum-${idx + 1}" ${a.crewId.startsWith('hum-') ? 'selected' : ''}>Humain (hum-${idx + 1})</option>
-                <option value="aby-${idx + 1}" ${a.crewId.startsWith('aby-') ? 'selected' : ''}>Abyssal (aby-${idx + 1})</option>
-              </select>
-            </td>
-            <td>
-              <select data-idx="${idx}" data-field="rigId">
-                <option value="rig-shield" ${a.rigId === 'rig-shield' ? 'selected' : ''}>Chariot tampon (rig-shield)</option>
-                <option value="rig-forklift" ${a.rigId === 'rig-forklift' ? 'selected' : ''}>Chariot standard (rig-forklift)</option>
-                <option value="rig-abyss" ${a.rigId === 'rig-abyss' ? 'selected' : ''}>Chariot abyssal (rig-abyss)</option>
-              </select>
-            </td>
-            <td>
-              <select data-idx="${idx}" data-field="slot">
-                ${['06:00', '08:30', '10:45', '12:00']
-                  .map((s) => `<option value="${s}" ${a.slot === s ? 'selected' : ''}>${s}</option>`)
-                  .join('')}
-              </select>
-            </td>
-          `;
-          dockRows.appendChild(tr);
-        });
+      let state = createInitialState(initialSeed);
+      let selectedDock = 0;
+      let selectedToken = null;
+      let shakeFrames = 0;
+      let flashAlpha = 0;
 
-        dockRows.querySelectorAll('select').forEach((sel) => {
-          sel.addEventListener('change', (e) => {
-            const idx = Number(e.target.dataset.idx);
-            const field = e.target.dataset.field;
-            state.assignments[idx][field] = e.target.value;
+      // Pions mobiles sur le plateau (3 équipes + 3 engins)
+      let pawns = [];
+      let dragState = null; // { pawn, offsetX, offsetY, originX, originY, moved }
+
+      function syncPawnsFromState() {
+        pawns = [];
+        state.assignments.forEach((a, dockIdx) => {
+          const r = DOCK_RECTS[dockIdx];
+          pawns.push({
+            id: `crew-${dockIdx}`,
+            kind: 'crew',
+            dockIdx,
+            value: a.crewId,
+            x: r.x + 84,
+            y: r.y + 150,
+            radius: 30,
+          });
+          pawns.push({
+            id: `rig-${dockIdx}`,
+            kind: 'rig',
+            dockIdx,
+            value: a.rigId,
+            x: r.x + 190,
+            y: r.y + 162,
+            radius: 38,
           });
         });
       }
 
-      function render() {
-        document.getElementById('statTurn').textContent = `${state.turn} / ${state.maxTurns}`;
-        document.getElementById('statSla').textContent = String(state.slaScore);
-        document.getElementById('statStock').textContent = String(state.consumables);
-        document.getElementById('statPanic').textContent = `${state.panicLevel}%`;
+      function snapPawnToDock(pawn, dockIdx) {
+        const r = DOCK_RECTS[dockIdx];
+        pawn.dockIdx = dockIdx;
+        if (pawn.kind === 'crew') {
+          pawn.x = r.x + 84;
+          pawn.y = r.y + 150;
+          state.assignments[dockIdx].crewId = pawn.value;
+        } else {
+          pawn.x = r.x + 190;
+          pawn.y = r.y + 162;
+          state.assignments[dockIdx].rigId = pawn.value;
+        }
+        selectedDock = dockIdx;
+      }
+
+      const TOKENS = [
+        { type: 'crew', value: 'hum-1', label: '👷 Humain 1' },
+        { type: 'crew', value: 'hum-2', label: '👷 Humain 2' },
+        { type: 'crew', value: 'aby-1', label: '🐙 Abyssal 1' },
+        { type: 'crew', value: 'aby-2', label: '🐙 Abyssal 2' },
+        { type: 'rig', value: 'rig-shield', label: '🛡️ Bouclier' },
+        { type: 'rig', value: 'rig-forklift', label: '🚜 Chariot' },
+        { type: 'rig', value: 'rig-abyss', label: '👾 Engin abyssal' },
+      ];
+
+      const benchEl = document.getElementById('bench');
+      TOKENS.forEach((t) => {
+        const btn = document.createElement('button');
+        btn.className = 'chip';
+        btn.textContent = t.label;
+        btn.addEventListener('click', () => {
+          if (
+            selectedToken &&
+            selectedToken.type === t.type &&
+            selectedToken.value === t.value
+          ) {
+            selectedToken = null;
+          } else {
+            selectedToken = { ...t };
+          }
+          syncBench();
+          banner.textContent = selectedToken
+            ? `Sélection : ${t.label} — clique un quai pour l'affecter.`
+            : '';
+        });
+        benchEl.appendChild(btn);
+      });
+
+      function syncBench() {
+        const chips = benchEl.querySelectorAll('.chip');
+        chips.forEach((el, i) => {
+          const t = TOKENS[i];
+          const active =
+            selectedToken &&
+            selectedToken.type === t.type &&
+            selectedToken.value === t.value;
+          el.classList.toggle('active', Boolean(active));
+        });
+      }
+
+      function drawWorker(x, y, value, t, isDragged) {
+        const isHuman = value.startsWith('hum-');
+        const bob = isDragged ? 0 : Math.sin(t * 0.08 + x) * 3;
+        ctx.save();
+        ctx.translate(x, y + bob);
+        if (isDragged) {
+          ctx.scale(1.12, 1.12);
+        }
+        if (isHuman) {
+          ctx.fillStyle = 'rgba(0,0,0,0.35)';
+          ctx.beginPath();
+          ctx.ellipse(0, 26, 18, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(-13, -2, 26, 22);
+          ctx.fillStyle = '#fed7aa';
+          ctx.beginPath();
+          ctx.arc(0, -10, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f97316';
+          ctx.fillRect(-11, -21, 22, 7);
+        } else {
+          ctx.fillStyle = 'rgba(168,85,247,0.25)';
+          ctx.beginPath();
+          ctx.arc(0, 4, 26, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#6d28d9';
+          ctx.beginPath();
+          ctx.arc(0, -2, 16, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#c084fc';
+          ctx.lineWidth = 4;
+          for (let i = -1; i <= 1; i++) {
+            const wave = Math.sin(t * 0.14 + i) * 5;
+            ctx.beginPath();
+            ctx.moveTo(i * 9, 10);
+            ctx.quadraticCurveTo(i * 12 + wave, 22, i * 15, 29);
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#22d3ee';
+          ctx.fillRect(-7, -6, 4, 4);
+          ctx.fillRect(3, -6, 4, 4);
+        }
+        ctx.restore();
+      }
+
+      function drawRig(x, y, rigId, t, isDragged) {
+        ctx.save();
+        ctx.translate(x, y);
+        if (isDragged) {
+          ctx.scale(1.1, 1.1);
+        }
+        const color =
+          rigId === 'rig-shield'
+            ? '#0ea5e9'
+            : rigId === 'rig-forklift'
+              ? '#eab308'
+              : '#ec4899';
+        ctx.fillStyle = color;
+        ctx.fillRect(-34, -14, 68, 28);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(-24, -8, 26, 12);
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(-20, 16, 7, 0, Math.PI * 2);
+        ctx.arc(20, 16, 7, 0, Math.PI * 2);
+        ctx.fill();
+        if (rigId === 'rig-shield') {
+          const pulse = 0.25 + 0.15 * Math.sin(t * 0.12);
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.65 + pulse})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, 44, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function findDockAt(x, y) {
+        return DOCK_RECTS.findIndex(
+          (r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+        );
+      }
+
+      function renderCanvas(now) {
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.save();
+
+        if (shakeFrames > 0) {
+          const mag = shakeFrames * 0.9;
+          ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+          shakeFrames--;
+        }
+
+        ctx.fillStyle = '#0c1627';
+        ctx.fillRect(0, 0, w, h);
+
+        const waterGrad = ctx.createLinearGradient(0, 425, 0, h);
+        waterGrad.addColorStop(0, '#09223a');
+        waterGrad.addColorStop(1, '#040c16');
+        ctx.fillStyle = waterGrad;
+        ctx.fillRect(0, 425, w, h - 425);
+
+        ctx.fillStyle = '#13223b';
+        ctx.fillRect(0, 0, w, 58);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '700 18px system-ui, sans-serif';
+        ctx.fillText('QUAI NORD — DRAG & DROP TACTIQUE', 24, 36);
+
+        const hoveredDock = dragState ? findDockAt(dragState.pawn.x, dragState.pawn.y) : -1;
+
+        state.assignments.forEach((a, idx) => {
+          const r = DOCK_RECTS[idx];
+          const isHuman = a.crewId.startsWith('hum-');
+          const isContact = isHuman && a.rigId !== state.bufferRigId;
+
+          ctx.fillStyle = isContact ? '#2b1322' : '#132036';
+          ctx.strokeStyle =
+            hoveredDock === idx
+              ? '#22c55e'
+              : selectedDock === idx
+                ? '#38bdf8'
+                : isContact
+                  ? '#ef4444'
+                  : '#2c4266';
+          ctx.lineWidth = hoveredDock === idx || selectedDock === idx ? 3.5 : 2;
+          ctx.beginPath();
+          ctx.roundRect(r.x, r.y, r.w, r.h, 12);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '700 16px system-ui, sans-serif';
+          ctx.fillText(`${a.dockId.toUpperCase()}  •  ${a.slot}`, r.x + 16, r.y + 30);
+
+          ctx.fillStyle = isContact ? '#fca5a5' : '#94a3b8';
+          ctx.font = '600 13px system-ui, sans-serif';
+          ctx.fillText(
+            isContact ? '⚠ CONTACT DIRECT' : 'Zone sécurisée',
+            r.x + 16,
+            r.y + 54
+          );
+
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '13px ui-monospace, monospace';
+          ctx.fillText(`Équipe: ${a.crewId}`, r.x + 16, r.y + 258);
+          ctx.fillText(`Engin:  ${a.rigId}`, r.x + 16, r.y + 282);
+        });
+
+        // Dessin des pions non déplacés puis du pion actif au-dessus
+        const ordered = [...pawns].sort((a, b) =>
+          dragState && dragState.pawn.id === a.id ? 1 : dragState && dragState.pawn.id === b.id ? -1 : 0
+        );
+
+        ordered.forEach((p) => {
+          const isDragged = Boolean(dragState && dragState.pawn.id === p.id);
+          if (p.kind === 'crew') {
+            drawWorker(p.x, p.y, p.value, now, isDragged);
+          } else {
+            drawRig(p.x, p.y, p.value, now, isDragged);
+          }
+        });
+
+        if (flashAlpha > 0) {
+          ctx.fillStyle = `rgba(239, 68, 68, ${flashAlpha})`;
+          ctx.fillRect(0, 0, w, h);
+          flashAlpha = Math.max(0, flashAlpha - 0.035);
+        }
+
+        ctx.restore();
+        requestAnimationFrame(renderCanvas);
+      }
+
+      function canvasCoords(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * canvas.width,
+          y: ((e.clientY - rect.top) / rect.height) * canvas.height,
+        };
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        const pt = canvasCoords(e);
+        const hitPawn = [...pawns]
+          .reverse()
+          .find((p) => Math.hypot(pt.x - p.x, pt.y - p.y) <= p.radius + 8);
+
+        if (hitPawn) {
+          canvas.setPointerCapture(e.pointerId);
+          canvas.classList.add('dragging');
+          dragState = {
+            pawn: hitPawn,
+            offsetX: pt.x - hitPawn.x,
+            offsetY: pt.y - hitPawn.y,
+            originX: hitPawn.x,
+            originY: hitPawn.y,
+            moved: false,
+          };
+          selectedDock = hitPawn.dockIdx;
+          return;
+        }
+
+        const dockIdx = findDockAt(pt.x, pt.y);
+        if (dockIdx !== -1) {
+          selectedDock = dockIdx;
+          if (selectedToken) {
+            const targetPawn = pawns.find(
+              (p) => p.dockIdx === dockIdx && p.kind === selectedToken.type
+            );
+            if (targetPawn) {
+              targetPawn.value = selectedToken.value;
+            }
+            if (selectedToken.type === 'crew') {
+              state.assignments[dockIdx].crewId = selectedToken.value;
+            } else {
+              state.assignments[dockIdx].rigId = selectedToken.value;
+            }
+            banner.textContent = `DOCK-${dockIdx + 1} mis à jour (${selectedToken.value}).`;
+          } else {
+            banner.textContent = `DOCK-${dockIdx + 1} sélectionné.`;
+          }
+        }
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragState) return;
+        const pt = canvasCoords(e);
+        const nextX = Math.max(36, Math.min(canvas.width - 36, pt.x - dragState.offsetX));
+        const nextY = Math.max(76, Math.min(canvas.height - 36, pt.y - dragState.offsetY));
+        if (Math.hypot(nextX - dragState.originX, nextY - dragState.originY) > 6) {
+          dragState.moved = true;
+        }
+        dragState.pawn.x = nextX;
+        dragState.pawn.y = nextY;
+      });
+
+      function finishDrag(e) {
+        if (!dragState) return;
+        canvas.classList.remove('dragging');
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+        const { pawn, originX, originY, moved } = dragState;
+        const dropDock = findDockAt(pawn.x, pawn.y);
+        if (dropDock !== -1) {
+          snapPawnToDock(pawn, dropDock);
+          if (moved) {
+            banner.textContent = `${pawn.value} déplacé vers DOCK-${dropDock + 1}.`;
+          }
+        } else {
+          pawn.x = originX;
+          pawn.y = originY;
+        }
+        dragState = null;
+      }
+
+      canvas.addEventListener('pointerup', finishDrag);
+      canvas.addEventListener('pointercancel', finishDrag);
+
+      function renderHud() {
+        document.getElementById('hudTurn').textContent = `${state.turn} / ${state.maxTurns}`;
+        document.getElementById('hudSla').textContent = String(state.slaScore);
+        document.getElementById('hudStock').textContent = String(state.consumables);
+        document.getElementById('hudPanic').textContent = `${state.panicLevel}%`;
 
         const bar = document.getElementById('panicBar');
         bar.style.width = `${state.panicLevel}%`;
@@ -444,60 +772,77 @@
               ? 'var(--warn)'
               : 'var(--ok)';
 
-        btnStep.disabled = state.turn >= state.maxTurns;
-        btnUndo.disabled = state.history.length === 0;
-        statusBanner.textContent =
-          state.turn >= state.maxTurns
-            ? `Shift terminé — Score final SLA : ${state.slaScore} | Panique : ${state.panicLevel}%`
-            : '';
+        document.getElementById('btnStep').disabled = state.turn >= state.maxTurns;
+        document.getElementById('btnUndo').disabled = state.history.length === 0;
 
-        const logEl = document.getElementById('auditLog');
+        const logEl = document.getElementById('log');
         logEl.innerHTML = state.auditLog
           .map(
             (e) =>
-              `<div class="log-entry"><span class="badge ${e.code}">${e.code}</span><strong>[T${String(e.turn).padStart(2, '0')}]</strong> ${e.detail}</div>`
+              `<div class="log-row"><span class="tag ${e.code}">${e.code}</span>[T${String(e.turn).padStart(2, '0')}] ${e.detail}</div>`
           )
           .join('');
         logEl.scrollTop = logEl.scrollHeight;
-
-        renderDockControls();
       }
 
-      btnStep.addEventListener('click', () => {
+      document.getElementById('btnStep').addEventListener('click', () => {
         if (state.turn >= state.maxTurns) return;
+        const prevLogLen = state.auditLog.length;
         state = stepTurn(state, state.assignments);
-        render();
+        syncPawnsFromState();
+        const last = state.auditLog[state.auditLog.length - 1];
+        if (last && last.code === 'PANIC_CONTACT' && state.auditLog.length > prevLogLen) {
+          shakeFrames = 14;
+          flashAlpha = 0.28;
+        }
+        banner.textContent =
+          state.turn >= state.maxTurns
+            ? `Fin de shift — SLA ${state.slaScore} | Panique ${state.panicLevel}%`
+            : '';
+        renderHud();
       });
 
-      btnUndo.addEventListener('click', () => {
+      document.getElementById('btnUndo').addEventListener('click', () => {
         state = undoTurn(state);
-        render();
+        syncPawnsFromState();
+        renderHud();
+      });
+
+      document.getElementById('btnSlot').addEventListener('click', () => {
+        const item = state.assignments[selectedDock];
+        const i = SLOTS.indexOf(item.slot);
+        item.slot = SLOTS[(i + 1) % SLOTS.length];
+        banner.textContent = `DOCK-${selectedDock + 1} → créneau ${item.slot}`;
       });
 
       document.getElementById('btnReset').addEventListener('click', () => {
         const s = Math.max(1, Number(seedInput.value) || 42069);
         seedInput.value = String(s);
         state = createInitialState(s);
-        render();
+        syncPawnsFromState();
+        banner.textContent = `Nouvelle partie (seed=${s}).`;
+        renderHud();
       });
 
       document.getElementById('btnExport').addEventListener('click', () => {
         const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `shift-panic-seed-${state.seed}.json`;
+        a.download = `shift-panic-drag-seed-${state.seed}.json`;
         a.click();
         URL.revokeObjectURL(a.href);
       });
 
       document.getElementById('btnShare').addEventListener('click', async () => {
-        const url = new URL(window.location.href);
+        const url = new URL(location.href);
         url.searchParams.set('seed', String(state.seed));
         await navigator.clipboard.writeText(url.toString());
-        statusBanner.textContent = `Lien copié : ${url.toString()}`;
+        banner.textContent = `Lien copié : ${url.toString()}`;
       });
 
-      render();
+      syncPawnsFromState();
+      renderHud();
+      requestAnimationFrame(renderCanvas);
     </script>
   </body>
 </html>
