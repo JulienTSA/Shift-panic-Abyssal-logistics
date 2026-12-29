@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Shift Panic: Abyssal Logistics</title>
+    <style>
+      :root {
+        --bg: #0b1220;
+        --panel: #131c2e;
+        --border: #26334d;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --ok: #22c55e;
+        --warn: #f59e0b;
+        --danger: #ef4444;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.45;
+      }
+      .container {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 20px 16px 40px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.35rem;
+      }
+      .subtitle {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px 14px;
+      }
+      .stat-label {
+        font-size: 0.78rem;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .stat-val {
+        font-size: 1.4rem;
+        font-weight: 700;
+        margin-top: 2px;
+      }
+      .bar {
+        height: 8px;
+        background: #1e293b;
+        border-radius: 99px;
+        overflow: hidden;
+        margin-top: 8px;
+      }
+      .bar > span {
+        display: block;
+        height: 100%;
+        width: 0%;
+        background: var(--ok);
+        transition: width 0.2s ease, background 0.2s ease;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 16px;
+      }
+      input[type='number'] {
+        width: 110px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: #0f172a;
+        color: var(--text);
+      }
+      button {
+        padding: 8px 14px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: #1e293b;
+        color: var(--text);
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button.primary {
+        background: var(--accent);
+        color: #082f49;
+        border-color: transparent;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.92rem;
+      }
+      th,
+      td {
+        padding: 8px;
+        border-bottom: 1px solid var(--border);
+        text-align: left;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 0.8rem;
+      }
+      select {
+        width: 100%;
+        padding: 6px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--border);
+        background: #0f172a;
+        color: var(--text);
+      }
+      .log {
+        max-height: 240px;
+        overflow-y: auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.82rem;
+        background: #090e1a;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+      }
+      .log-entry {
+        padding: 3px 0;
+        border-bottom: 1px dashed #1e293b;
+      }
+      .badge {
+        display: inline-block;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        margin-right: 6px;
+      }
+      .badge.RUN_STARTED,
+      .badge.SLOT_CLEARED {
+        background: #064e3b;
+        color: #6ee7b7;
+      }
+      .badge.PANIC_CONTACT,
+      .badge.STOCK_EMPTY {
+        background: #7f1d1d;
+        color: #fca5a5;
+      }
+      .badge.UNDO_APPLIED {
+        background: #78350f;
+        color: #fcd34d;
+      }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      .status-banner {
+        margin-top: 10px;
+        font-weight: 600;
+        color: var(--warn);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <div>
+          <h1>Shift Panic: Abyssal Logistics</h1>
+          <p class="subtitle">Quai Nord — Brume d'encre (Scénario shift-01)</p>
+        </div>
+        <div class="controls" style="margin: 0">
+          <label for="seedInput" style="font-size: 0.85rem; color: var(--muted)">Seed</label>
+          <input id="seedInput" type="number" value="42069" min="1" />
+          <button id="btnReset">Nouvelle partie</button>
+        </div>
+      </header>
+
+      <section class="stats">
+        <div class="card">
+          <div class="stat-label">Créneau / Tour</div>
+          <div class="stat-val" id="statTurn">0 / 8</div>
+        </div>
+        <div class="card">
+          <div class="stat-label">Score SLA</div>
+          <div class="stat-val" id="statSla">100</div>
+        </div>
+        <div class="card">
+          <div class="stat-label">Stock consommables</div>
+          <div class="stat-val" id="statStock">24</div>
+        </div>
+        <div class="card">
+          <div class="stat-label">Panique (seuil 75%)</div>
+          <div class="stat-val" id="statPanic">15%</div>
+          <div class="bar"><span id="panicBar"></span></div>
+        </div>
+      </section>
+
+      <div class="grid-2">
+        <section class="card">
+          <h2 style="margin: 0 0 10px; font-size: 1rem">Affectations des quais</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Quai</th>
+                <th>Équipe</th>
+                <th>Engin</th>
+                <th>Créneau</th>
+              </tr>
+            </thead>
+            <tbody id="dockRows"></tbody>
+          </table>
+
+          <div class="controls" style="margin-top: 14px; margin-bottom: 0">
+            <button id="btnStep" class="primary">Valider le créneau (+1 tour)</button>
+            <button id="btnUndo">Undo (Rollback)</button>
+            <button id="btnExport">Exporter JSON</button>
+            <button id="btnShare">Copier lien seed</button>
+          </div>
+          <div id="statusBanner" class="status-banner"></div>
+        </section>
+
+        <section class="card">
+          <h2 style="margin: 0 0 10px; font-size: 1rem">Journal d'audit</h2>
+          <div class="log" id="auditLog"></div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      const SCENARIO = {
+        id: 'shift-01',
+        title: "Quai Nord — Brume d'encre",
+        maxTurns: 8,
+        initialConsumables: 24,
+        initialPanic: 15,
+        panicThreshold: 75,
+        bufferRigId: 'rig-shield',
+      };
+
+      const DOCKS = [
+        { dockId: 'dock-1', crewId: 'hum-1', rigId: 'rig-shield', slot: '06:00' },
+        { dockId: 'dock-2', crewId: 'hum-2', rigId: 'rig-forklift', slot: '08:30' },
+        { dockId: 'dock-3', crewId: 'hum-3', rigId: 'rig-shield', slot: '10:45' },
+      ];
+
+      function createSeededRng(seed) {
+        let s = seed >>> 0;
+        return () => {
+          s = (s + 0x6d2b79f5) >>> 0;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function cloneSnapshot(st) {
+        return {
+          seed: st.seed,
+          turn: st.turn,
+          slaScore: st.slaScore,
+          panicLevel: st.panicLevel,
+          consumables: st.consumables,
+          assignments: st.assignments.map((a) => ({ ...a })),
+        };
+      }
+
+      function createInitialState(seed) {
+        return {
+          scenarioId: SCENARIO.id,
+          maxTurns: SCENARIO.maxTurns,
+          panicThreshold: SCENARIO.panicThreshold,
+          bufferRigId: SCENARIO.bufferRigId,
+          seed,
+          turn: 0,
+          slaScore: 100,
+          panicLevel: SCENARIO.initialPanic,
+          consumables: SCENARIO.initialConsumables,
+          assignments: DOCKS.map((d) => ({ ...d })),
+          history: [],
+          auditLog: [
+            {
+              turn: 0,
+              code: 'RUN_STARTED',
+              detail: `Scénario ${SCENARIO.id} lancé (seed=${seed})`,
+            },
+          ],
+        };
+      }
+
+      function stepTurn(st, nextAssignments) {
+        const rng = createSeededRng(st.seed + st.turn * 7919);
+        const breakdownRoll = rng();
+        const history = [...st.history.slice(-19), cloneSnapshot(st)];
+
+        const hasDirectContact = nextAssignments.some(
+          (a) => a.crewId.startsWith('hum-') && a.rigId !== st.bufferRigId
+        );
+        const breakdownPenalty = breakdownRoll < 0.15 ? 8 : 0;
+        const panicDelta = hasDirectContact ? 25 + breakdownPenalty : -6;
+        const panicLevel = Math.max(0, Math.min(100, st.panicLevel + panicDelta));
+
+        const consumablesUsed = nextAssignments.length;
+        const consumables = Math.max(0, st.consumables - consumablesUsed);
+
+        const isOverPanic = panicLevel >= st.panicThreshold;
+        const isOutOfStock = consumables === 0 && consumablesUsed > 0;
+        const slaDelta = isOverPanic || isOutOfStock ? -20 : 12;
+
+        const turn = st.turn + 1;
+        const code = isOutOfStock
+          ? 'STOCK_EMPTY'
+          : hasDirectContact
+            ? 'PANIC_CONTACT'
+            : 'SLOT_CLEARED';
+
+        return {
+          ...st,
+          turn,
+          slaScore: st.slaScore + slaDelta,
+          panicLevel,
+          consumables,
+          assignments: nextAssignments.map((a) => ({ ...a })),
+          history,
+          auditLog: [
+            ...st.auditLog,
+            {
+              turn,
+              code,
+              detail: `panique=${panicLevel}%, stock=${consumables}, sla=${st.slaScore + slaDelta}`,
+            },
+          ],
+        };
+      }
+
+      function undoTurn(st) {
+        if (st.history.length === 0) return st;
+        const previous = st.history[st.history.length - 1];
+        return {
+          ...st,
+          ...cloneSnapshot(previous),
+          history: st.history.slice(0, -1),
+          auditLog: [
+            ...st.auditLog,
+            {
+              turn: previous.turn,
+              code: 'UNDO_APPLIED',
+              detail: `Rollback vers le créneau ${previous.turn}`,
+            },
+          ],
+        };
+      }
+
+      const urlSeed = Number(new URLSearchParams(window.location.search).get('seed'));
+      const initialSeed = Number.isFinite(urlSeed) && urlSeed > 0 ? urlSeed : 42069;
+      let state = createInitialState(initialSeed);
+
+      const seedInput = document.getElementById('seedInput');
+      seedInput.value = String(initialSeed);
+      const dockRows = document.getElementById('dockRows');
+      const btnStep = document.getElementById('btnStep');
+      const btnUndo = document.getElementById('btnUndo');
+      const statusBanner = document.getElementById('statusBanner');
+
+      function renderDockControls() {
+        dockRows.innerHTML = '';
+        state.assignments.forEach((a, idx) => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><strong>${a.dockId}</strong></td>
+            <td>
+              <select data-idx="${idx}" data-field="crewId">
+                <option value="hum-${idx + 1}" ${a.crewId.startsWith('hum-') ? 'selected' : ''}>Humain (hum-${idx + 1})</option>
+                <option value="aby-${idx + 1}" ${a.crewId.startsWith('aby-') ? 'selected' : ''}>Abyssal (aby-${idx + 1})</option>
+              </select>
+            </td>
+            <td>
+              <select data-idx="${idx}" data-field="rigId">
+                <option value="rig-shield" ${a.rigId === 'rig-shield' ? 'selected' : ''}>Chariot tampon (rig-shield)</option>
+                <option value="rig-forklift" ${a.rigId === 'rig-forklift' ? 'selected' : ''}>Chariot standard (rig-forklift)</option>
+                <option value="rig-abyss" ${a.rigId === 'rig-abyss' ? 'selected' : ''}>Chariot abyssal (rig-abyss)</option>
+              </select>
+            </td>
+            <td>
+              <select data-idx="${idx}" data-field="slot">
+                ${['06:00', '08:30', '10:45', '12:00']
+                  .map((s) => `<option value="${s}" ${a.slot === s ? 'selected' : ''}>${s}</option>`)
+                  .join('')}
+              </select>
+            </td>
+          `;
+          dockRows.appendChild(tr);
+        });
+
+        dockRows.querySelectorAll('select').forEach((sel) => {
+          sel.addEventListener('change', (e) => {
+            const idx = Number(e.target.dataset.idx);
+            const field = e.target.dataset.field;
+            state.assignments[idx][field] = e.target.value;
+          });
+        });
+      }
+
+      function render() {
+        document.getElementById('statTurn').textContent = `${state.turn} / ${state.maxTurns}`;
+        document.getElementById('statSla').textContent = String(state.slaScore);
+        document.getElementById('statStock').textContent = String(state.consumables);
+        document.getElementById('statPanic').textContent = `${state.panicLevel}%`;
+
+        const bar = document.getElementById('panicBar');
+        bar.style.width = `${state.panicLevel}%`;
+        bar.style.background =
+          state.panicLevel >= state.panicThreshold
+            ? 'var(--danger)'
+            : state.panicLevel >= 50
+              ? 'var(--warn)'
+              : 'var(--ok)';
+
+        btnStep.disabled = state.turn >= state.maxTurns;
+        btnUndo.disabled = state.history.length === 0;
+        statusBanner.textContent =
+          state.turn >= state.maxTurns
+            ? `Shift terminé — Score final SLA : ${state.slaScore} | Panique : ${state.panicLevel}%`
+            : '';
+
+        const logEl = document.getElementById('auditLog');
+        logEl.innerHTML = state.auditLog
+          .map(
+            (e) =>
+              `<div class="log-entry"><span class="badge ${e.code}">${e.code}</span><strong>[T${String(e.turn).padStart(2, '0')}]</strong> ${e.detail}</div>`
+          )
+          .join('');
+        logEl.scrollTop = logEl.scrollHeight;
+
+        renderDockControls();
+      }
+
+      btnStep.addEventListener('click', () => {
+        if (state.turn >= state.maxTurns) return;
+        state = stepTurn(state, state.assignments);
+        render();
+      });
+
+      btnUndo.addEventListener('click', () => {
+        state = undoTurn(state);
+        render();
+      });
+
+      document.getElementById('btnReset').addEventListener('click', () => {
+        const s = Math.max(1, Number(seedInput.value) || 42069);
+        seedInput.value = String(s);
+        state = createInitialState(s);
+        render();
+      });
+
+      document.getElementById('btnExport').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `shift-panic-seed-${state.seed}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      document.getElementById('btnShare').addEventListener('click', async () => {
+        const url = new URL(window.location.href);
+        url.searchParams.set('seed', String(state.seed));
+        await navigator.clipboard.writeText(url.toString());
+        statusBanner.textContent = `Lien copié : ${url.toString()}`;
+      });
+
+      render();
+    </script>
+  </body>
+</html>
