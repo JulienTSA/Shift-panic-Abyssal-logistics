@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Shift Panic: Abyssal Logistics — Canvas Drag</title>
+    <title>Shift Panic: Abyssal Logistics — Hardcore</title>
     <style>
       :root {
         --bg: #070d18;
@@ -42,7 +42,6 @@
       h1 {
         margin: 0;
         font-size: 1.25rem;
-        letter-spacing: 0.02em;
       }
       .sub {
         margin: 2px 0 0;
@@ -51,7 +50,7 @@
       }
       .hud {
         display: grid;
-        grid-template-columns: repeat(4, minmax(110px, 1fr));
+        grid-template-columns: repeat(5, minmax(105px, 1fr));
         gap: 8px;
         margin-bottom: 12px;
       }
@@ -62,13 +61,13 @@
         padding: 10px 12px;
       }
       .k {
-        font-size: 0.72rem;
+        font-size: 0.7rem;
         text-transform: uppercase;
         color: var(--muted);
         letter-spacing: 0.05em;
       }
       .v {
-        font-size: 1.25rem;
+        font-size: 1.2rem;
         font-weight: 700;
         margin-top: 2px;
       }
@@ -172,7 +171,7 @@
       }
       .log {
         margin-top: 12px;
-        max-height: 185px;
+        max-height: 195px;
         overflow-y: auto;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         font-size: 0.8rem;
@@ -199,7 +198,9 @@
         color: #6ee7b7;
       }
       .tag.PANIC_CONTACT,
-      .tag.STOCK_EMPTY {
+      .tag.STOCK_EMPTY,
+      .tag.SHIELD_DOWN,
+      .tag.CREW_EXHAUSTED {
         background: #7f1d1d;
         color: #fca5a5;
       }
@@ -213,9 +214,9 @@
     <div class="wrap">
       <header>
         <div>
-          <h1>Shift Panic: Abyssal Logistics</h1>
+          <h1>Shift Panic: Abyssal Logistics <span style="color: var(--danger)">[HARDCORE]</span></h1>
           <p class="sub">
-            Glisse librement un bonhomme ou un engin d'un quai à l'autre (ou tape un pion puis un quai).
+            Boucliers à charge limitée, fatigue humaine, ruptures de stock et 2 Undo max par shift.
           </p>
         </div>
         <div class="top-controls">
@@ -236,11 +237,15 @@
         </div>
         <div class="card">
           <div class="k">Stock</div>
-          <div class="v" id="hudStock">24</div>
+          <div class="v" id="hudStock">18</div>
         </div>
         <div class="card">
-          <div class="k">Panique (seuil 75%)</div>
-          <div class="v" id="hudPanic">15%</div>
+          <div class="k">Undo restants</div>
+          <div class="v" id="hudUndo">2</div>
+        </div>
+        <div class="card">
+          <div class="k">Panique (seuil 65%)</div>
+          <div class="v" id="hudPanic">30%</div>
           <div class="bar"><i id="panicBar"></i></div>
         </div>
       </section>
@@ -267,12 +272,13 @@
 
     <script>
       const SCENARIO = {
-        id: 'shift-01',
+        id: 'shift-01-hardcore',
         maxTurns: 8,
-        initialConsumables: 24,
-        initialPanic: 15,
-        panicThreshold: 75,
+        initialConsumables: 18,
+        initialPanic: 30,
+        panicThreshold: 65,
         bufferRigId: 'rig-shield',
+        maxUndo: 2,
       };
 
       const SLOTS = ['06:00', '08:30', '10:45', '12:00'];
@@ -306,6 +312,9 @@
           slaScore: st.slaScore,
           panicLevel: st.panicLevel,
           consumables: st.consumables,
+          undoLeft: st.undoLeft,
+          shieldCharge: { ...st.shieldCharge },
+          crewFatigue: { ...st.crewFatigue },
           assignments: st.assignments.map((a) => ({ ...a })),
         };
       }
@@ -318,13 +327,24 @@
           slaScore: 100,
           panicLevel: SCENARIO.initialPanic,
           consumables: SCENARIO.initialConsumables,
+          undoLeft: SCENARIO.maxUndo,
+          shieldCharge: {
+            'dock-1': 100,
+            'dock-2': 70,
+            'dock-3': 100,
+          },
+          crewFatigue: {
+            'hum-1': 0,
+            'hum-2': 0,
+            'hum-3': 0,
+          },
           assignments: DOCK_DEFAULTS.map((d) => ({ ...d })),
           history: [],
           auditLog: [
             {
               turn: 0,
               code: 'RUN_STARTED',
-              detail: `Scénario ${SCENARIO.id} lancé (seed=${seed})`,
+              detail: `HARDCORE lancé (seed=${seed}, stock=18, seuil=65%)`,
             },
           ],
         };
@@ -332,22 +352,81 @@
 
       function stepTurn(st, nextAssignments) {
         const rng = createSeededRng(st.seed + st.turn * 7919);
-        const breakdownRoll = rng();
+        const surgeRoll = rng();
         const history = [...st.history.slice(-19), cloneSnap(st)];
 
-        const hasDirectContact = nextAssignments.some(
-          (a) => a.crewId.startsWith('hum-') && a.rigId !== st.bufferRigId
-        );
-        const breakdownPenalty = breakdownRoll < 0.15 ? 8 : 0;
-        const panicDelta = hasDirectContact ? 25 + breakdownPenalty : -6;
-        const panicLevel = Math.max(0, Math.min(100, st.panicLevel + panicDelta));
+        const shieldCharge = { ...st.shieldCharge };
+        const crewFatigue = { ...st.crewFatigue };
+        const assignments = nextAssignments.map((a) => ({ ...a }));
 
-        const consumablesUsed = nextAssignments.length;
-        const consumables = Math.max(0, st.consumables - consumablesUsed);
+        let panicDelta = -4;
+        let extraCost = 0;
+        let events = [];
+
+        // Vague abyssale forcée sur un quai si tirage <= 0.45 et tour >= 2
+        if (st.turn >= 2 && surgeRoll < 0.45) {
+          const surgeDock = Math.floor(rng() * assignments.length);
+          assignments[surgeDock].crewId = `aby-${surgeDock + 1}`;
+          panicDelta += 12;
+          events.push(`vague abyssale sur DOCK-${surgeDock + 1}`);
+        }
+
+        let hasDirectContact = false;
+
+        assignments.forEach((a, idx) => {
+          const dockKey = a.dockId;
+          const isHuman = a.crewId.startsWith('hum-');
+          const charge = shieldCharge[dockKey] ?? 0;
+
+          if (isHuman) {
+            const f = (crewFatigue[a.crewId] ?? 0) + 1;
+            crewFatigue[a.crewId] = f;
+            if (f >= 3) {
+              panicDelta += 18;
+              events.push(`${a.crewId} épuisé (fatigue ${f})`);
+            }
+          } else {
+            // Repos des humains affectés à un quai abyssal
+            Object.keys(crewFatigue).forEach((k) => {
+              crewFatigue[k] = Math.max(0, crewFatigue[k] - 1);
+            });
+          }
+
+          if (a.rigId === st.bufferRigId) {
+            if (charge < 35) {
+              hasDirectContact = true;
+              panicDelta += 26;
+              events.push(`bouclier ${dockKey} en surchauffe (${charge}%)`);
+            } else {
+              shieldCharge[dockKey] = Math.max(0, charge - 35);
+              extraCost += 1;
+            }
+          } else {
+            // Recharge lente du bouclier quand il n'est pas utilisé en tampon
+            shieldCharge[dockKey] = Math.min(100, charge + 20);
+            if (isHuman) {
+              hasDirectContact = true;
+              panicDelta += 24;
+              events.push(`contact direct ${dockKey}`);
+            }
+          }
+        });
+
+        if (surgeRoll < 0.22) {
+          panicDelta += 10;
+          events.push('panne convoyeur');
+        }
+
+        const panicLevel = Math.max(0, Math.min(100, st.panicLevel + panicDelta));
+        const totalCost = assignments.length + extraCost;
+        const consumables = Math.max(0, st.consumables - totalCost);
 
         const isOverPanic = panicLevel >= st.panicThreshold;
-        const isOutOfStock = consumables === 0 && consumablesUsed > 0;
-        const slaDelta = isOverPanic || isOutOfStock ? -20 : 12;
+        const isOutOfStock = consumables === 0;
+        let slaDelta = 10;
+        if (hasDirectContact) slaDelta -= 12;
+        if (isOverPanic) slaDelta -= 22;
+        if (isOutOfStock) slaDelta -= 25;
 
         const turn = st.turn + 1;
         const code = isOutOfStock
@@ -356,38 +435,37 @@
             ? 'PANIC_CONTACT'
             : 'SLOT_CLEARED';
 
+        const detail = `panique=${panicLevel}%, stock=${consumables} (-${totalCost}), sla=${st.slaScore + slaDelta}${events.length ? ' | ' + events.join(', ') : ''}`;
+
         return {
           ...st,
           turn,
           slaScore: st.slaScore + slaDelta,
           panicLevel,
           consumables,
-          assignments: nextAssignments.map((a) => ({ ...a })),
+          shieldCharge,
+          crewFatigue,
+          assignments,
           history,
-          auditLog: [
-            ...st.auditLog,
-            {
-              turn,
-              code,
-              detail: `panique=${panicLevel}%, stock=${consumables}, sla=${st.slaScore + slaDelta}`,
-            },
-          ],
+          auditLog: [...st.auditLog, { turn, code, detail }],
         };
       }
 
       function undoTurn(st) {
-        if (st.history.length === 0) return st;
+        if (st.history.length === 0 || st.undoLeft <= 0) return st;
         const prev = st.history[st.history.length - 1];
+        const nextUndoLeft = st.undoLeft - 1;
         return {
           ...st,
           ...cloneSnap(prev),
+          undoLeft: nextUndoLeft,
           history: st.history.slice(0, -1),
           auditLog: [
             ...st.auditLog,
             {
               turn: prev.turn,
               code: 'UNDO_APPLIED',
-              detail: `Rollback vers le créneau ${prev.turn}`,
+              detail: `Rollback T${prev.turn} (${nextUndoLeft} Undo restants)`,
             },
           ],
         };
@@ -407,10 +485,8 @@
       let selectedToken = null;
       let shakeFrames = 0;
       let flashAlpha = 0;
-
-      // Pions mobiles sur le plateau (3 équipes + 3 engins)
       let pawns = [];
-      let dragState = null; // { pawn, offsetX, offsetY, originX, originY, moved }
+      let dragState = null;
 
       function syncPawnsFromState() {
         pawns = [];
@@ -455,8 +531,8 @@
       const TOKENS = [
         { type: 'crew', value: 'hum-1', label: '👷 Humain 1' },
         { type: 'crew', value: 'hum-2', label: '👷 Humain 2' },
+        { type: 'crew', value: 'hum-3', label: '👷 Humain 3' },
         { type: 'crew', value: 'aby-1', label: '🐙 Abyssal 1' },
-        { type: 'crew', value: 'aby-2', label: '🐙 Abyssal 2' },
         { type: 'rig', value: 'rig-shield', label: '🛡️ Bouclier' },
         { type: 'rig', value: 'rig-forklift', label: '🚜 Chariot' },
         { type: 'rig', value: 'rig-abyss', label: '👾 Engin abyssal' },
@@ -468,19 +544,12 @@
         btn.className = 'chip';
         btn.textContent = t.label;
         btn.addEventListener('click', () => {
-          if (
-            selectedToken &&
-            selectedToken.type === t.type &&
-            selectedToken.value === t.value
-          ) {
+          if (selectedToken && selectedToken.type === t.type && selectedToken.value === t.value) {
             selectedToken = null;
           } else {
             selectedToken = { ...t };
           }
           syncBench();
-          banner.textContent = selectedToken
-            ? `Sélection : ${t.label} — clique un quai pour l'affecter.`
-            : '';
         });
         benchEl.appendChild(btn);
       });
@@ -489,28 +558,23 @@
         const chips = benchEl.querySelectorAll('.chip');
         chips.forEach((el, i) => {
           const t = TOKENS[i];
-          const active =
-            selectedToken &&
-            selectedToken.type === t.type &&
-            selectedToken.value === t.value;
+          const active = selectedToken && selectedToken.type === t.type && selectedToken.value === t.value;
           el.classList.toggle('active', Boolean(active));
         });
       }
 
-      function drawWorker(x, y, value, t, isDragged) {
+      function drawWorker(x, y, value, t, isDragged, fatigue) {
         const isHuman = value.startsWith('hum-');
         const bob = isDragged ? 0 : Math.sin(t * 0.08 + x) * 3;
         ctx.save();
         ctx.translate(x, y + bob);
-        if (isDragged) {
-          ctx.scale(1.12, 1.12);
-        }
+        if (isDragged) ctx.scale(1.12, 1.12);
         if (isHuman) {
           ctx.fillStyle = 'rgba(0,0,0,0.35)';
           ctx.beginPath();
           ctx.ellipse(0, 26, 18, 6, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = '#facc15';
+          ctx.fillStyle = fatigue >= 3 ? '#ef4444' : '#facc15';
           ctx.fillRect(-13, -2, 26, 22);
           ctx.fillStyle = '#fed7aa';
           ctx.beginPath();
@@ -543,14 +607,14 @@
         ctx.restore();
       }
 
-      function drawRig(x, y, rigId, t, isDragged) {
+      function drawRig(x, y, rigId, t, isDragged, charge) {
         ctx.save();
         ctx.translate(x, y);
-        if (isDragged) {
-          ctx.scale(1.1, 1.1);
-        }
-        const color =
-          rigId === 'rig-shield'
+        if (isDragged) ctx.scale(1.1, 1.1);
+        const lowShield = rigId === 'rig-shield' && charge < 35;
+        const color = lowShield
+          ? '#ef4444'
+          : rigId === 'rig-shield'
             ? '#0ea5e9'
             : rigId === 'rig-forklift'
               ? '#eab308'
@@ -564,7 +628,7 @@
         ctx.arc(-20, 16, 7, 0, Math.PI * 2);
         ctx.arc(20, 16, 7, 0, Math.PI * 2);
         ctx.fill();
-        if (rigId === 'rig-shield') {
+        if (rigId === 'rig-shield' && !lowShield) {
           const pulse = 0.25 + 0.15 * Math.sin(t * 0.12);
           ctx.strokeStyle = `rgba(56, 189, 248, ${0.65 + pulse})`;
           ctx.lineWidth = 3;
@@ -587,7 +651,7 @@
         ctx.save();
 
         if (shakeFrames > 0) {
-          const mag = shakeFrames * 0.9;
+          const mag = shakeFrames * 1.1;
           ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
           shakeFrames--;
         }
@@ -605,14 +669,15 @@
         ctx.fillRect(0, 0, w, 58);
         ctx.fillStyle = '#e2e8f0';
         ctx.font = '700 18px system-ui, sans-serif';
-        ctx.fillText('QUAI NORD — DRAG & DROP TACTIQUE', 24, 36);
+        ctx.fillText('QUAI NORD — MODE HARDCORE', 24, 36);
 
         const hoveredDock = dragState ? findDockAt(dragState.pawn.x, dragState.pawn.y) : -1;
 
         state.assignments.forEach((a, idx) => {
           const r = DOCK_RECTS[idx];
+          const charge = state.shieldCharge[a.dockId] ?? 0;
           const isHuman = a.crewId.startsWith('hum-');
-          const isContact = isHuman && a.rigId !== state.bufferRigId;
+          const isContact = isHuman && (a.rigId !== state.bufferRigId || charge < 35);
 
           ctx.fillStyle = isContact ? '#2b1322' : '#132036';
           ctx.strokeStyle =
@@ -631,33 +696,34 @@
 
           ctx.fillStyle = '#f8fafc';
           ctx.font = '700 16px system-ui, sans-serif';
-          ctx.fillText(`${a.dockId.toUpperCase()}  •  ${a.slot}`, r.x + 16, r.y + 30);
+          ctx.fillText(`${a.dockId.toUpperCase()} • ${a.slot} • Bouclier ${charge}%`, r.x + 14, r.y + 30);
 
+          const fatigue = state.crewFatigue[a.crewId] ?? 0;
           ctx.fillStyle = isContact ? '#fca5a5' : '#94a3b8';
           ctx.font = '600 13px system-ui, sans-serif';
           ctx.fillText(
-            isContact ? '⚠ CONTACT DIRECT' : 'Zone sécurisée',
-            r.x + 16,
+            isContact ? '⚠ RISQUE CRITIQUE' : `Fatigue ${a.crewId}: ${fatigue}/3`,
+            r.x + 14,
             r.y + 54
           );
 
           ctx.fillStyle = '#cbd5e1';
           ctx.font = '13px ui-monospace, monospace';
-          ctx.fillText(`Équipe: ${a.crewId}`, r.x + 16, r.y + 258);
-          ctx.fillText(`Engin:  ${a.rigId}`, r.x + 16, r.y + 282);
+          ctx.fillText(`Équipe: ${a.crewId}`, r.x + 14, r.y + 258);
+          ctx.fillText(`Engin:  ${a.rigId}`, r.x + 14, r.y + 282);
         });
 
-        // Dessin des pions non déplacés puis du pion actif au-dessus
         const ordered = [...pawns].sort((a, b) =>
           dragState && dragState.pawn.id === a.id ? 1 : dragState && dragState.pawn.id === b.id ? -1 : 0
         );
 
         ordered.forEach((p) => {
           const isDragged = Boolean(dragState && dragState.pawn.id === p.id);
+          const dockId = state.assignments[p.dockIdx].dockId;
           if (p.kind === 'crew') {
-            drawWorker(p.x, p.y, p.value, now, isDragged);
+            drawWorker(p.x, p.y, p.value, now, isDragged, state.crewFatigue[p.value] ?? 0);
           } else {
-            drawRig(p.x, p.y, p.value, now, isDragged);
+            drawRig(p.x, p.y, p.value, now, isDragged, state.shieldCharge[dockId] ?? 0);
           }
         });
 
@@ -704,20 +770,10 @@
         if (dockIdx !== -1) {
           selectedDock = dockIdx;
           if (selectedToken) {
-            const targetPawn = pawns.find(
-              (p) => p.dockIdx === dockIdx && p.kind === selectedToken.type
-            );
-            if (targetPawn) {
-              targetPawn.value = selectedToken.value;
-            }
-            if (selectedToken.type === 'crew') {
-              state.assignments[dockIdx].crewId = selectedToken.value;
-            } else {
-              state.assignments[dockIdx].rigId = selectedToken.value;
-            }
-            banner.textContent = `DOCK-${dockIdx + 1} mis à jour (${selectedToken.value}).`;
-          } else {
-            banner.textContent = `DOCK-${dockIdx + 1} sélectionné.`;
+            const targetPawn = pawns.find((p) => p.dockIdx === dockIdx && p.kind === selectedToken.type);
+            if (targetPawn) targetPawn.value = selectedToken.value;
+            if (selectedToken.type === 'crew') state.assignments[dockIdx].crewId = selectedToken.value;
+            else state.assignments[dockIdx].rigId = selectedToken.value;
           }
         }
       });
@@ -727,9 +783,7 @@
         const pt = canvasCoords(e);
         const nextX = Math.max(36, Math.min(canvas.width - 36, pt.x - dragState.offsetX));
         const nextY = Math.max(76, Math.min(canvas.height - 36, pt.y - dragState.offsetY));
-        if (Math.hypot(nextX - dragState.originX, nextY - dragState.originY) > 6) {
-          dragState.moved = true;
-        }
+        if (Math.hypot(nextX - dragState.originX, nextY - dragState.originY) > 6) dragState.moved = true;
         dragState.pawn.x = nextX;
         dragState.pawn.y = nextY;
       });
@@ -737,16 +791,12 @@
       function finishDrag(e) {
         if (!dragState) return;
         canvas.classList.remove('dragging');
-        if (canvas.hasPointerCapture(e.pointerId)) {
-          canvas.releasePointerCapture(e.pointerId);
-        }
+        if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         const { pawn, originX, originY, moved } = dragState;
         const dropDock = findDockAt(pawn.x, pawn.y);
         if (dropDock !== -1) {
           snapPawnToDock(pawn, dropDock);
-          if (moved) {
-            banner.textContent = `${pawn.value} déplacé vers DOCK-${dropDock + 1}.`;
-          }
+          if (moved) banner.textContent = `${pawn.value} → DOCK-${dropDock + 1}.`;
         } else {
           pawn.x = originX;
           pawn.y = originY;
@@ -761,43 +811,37 @@
         document.getElementById('hudTurn').textContent = `${state.turn} / ${state.maxTurns}`;
         document.getElementById('hudSla').textContent = String(state.slaScore);
         document.getElementById('hudStock').textContent = String(state.consumables);
+        document.getElementById('hudUndo').textContent = String(state.undoLeft);
         document.getElementById('hudPanic').textContent = `${state.panicLevel}%`;
 
         const bar = document.getElementById('panicBar');
         bar.style.width = `${state.panicLevel}%`;
         bar.style.background =
-          state.panicLevel >= state.panicThreshold
-            ? 'var(--danger)'
-            : state.panicLevel >= 50
-              ? 'var(--warn)'
-              : 'var(--ok)';
+          state.panicLevel >= state.panicThreshold ? 'var(--danger)' : state.panicLevel >= 45 ? 'var(--warn)' : 'var(--ok)';
 
         document.getElementById('btnStep').disabled = state.turn >= state.maxTurns;
-        document.getElementById('btnUndo').disabled = state.history.length === 0;
+        document.getElementById('btnUndo').disabled = state.history.length === 0 || state.undoLeft <= 0;
 
         const logEl = document.getElementById('log');
         logEl.innerHTML = state.auditLog
-          .map(
-            (e) =>
-              `<div class="log-row"><span class="tag ${e.code}">${e.code}</span>[T${String(e.turn).padStart(2, '0')}] ${e.detail}</div>`
-          )
+          .map((e) => `<div class="log-row"><span class="tag ${e.code}">${e.code}</span>[T${String(e.turn).padStart(2, '0')}] ${e.detail}</div>`)
           .join('');
         logEl.scrollTop = logEl.scrollHeight;
       }
 
       document.getElementById('btnStep').addEventListener('click', () => {
         if (state.turn >= state.maxTurns) return;
-        const prevLogLen = state.auditLog.length;
+        const prevLen = state.auditLog.length;
         state = stepTurn(state, state.assignments);
         syncPawnsFromState();
         const last = state.auditLog[state.auditLog.length - 1];
-        if (last && last.code === 'PANIC_CONTACT' && state.auditLog.length > prevLogLen) {
-          shakeFrames = 14;
-          flashAlpha = 0.28;
+        if (last && last.code !== 'SLOT_CLEARED' && state.auditLog.length > prevLen) {
+          shakeFrames = 16;
+          flashAlpha = 0.32;
         }
         banner.textContent =
           state.turn >= state.maxTurns
-            ? `Fin de shift — SLA ${state.slaScore} | Panique ${state.panicLevel}%`
+            ? `Fin Hardcore — SLA ${state.slaScore} | Panique ${state.panicLevel}% | Stock ${state.consumables}`
             : '';
         renderHud();
       });
@@ -820,7 +864,7 @@
         seedInput.value = String(s);
         state = createInitialState(s);
         syncPawnsFromState();
-        banner.textContent = `Nouvelle partie (seed=${s}).`;
+        banner.textContent = `Nouvelle partie Hardcore (seed=${s}).`;
         renderHud();
       });
 
@@ -828,7 +872,7 @@
         const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `shift-panic-drag-seed-${state.seed}.json`;
+        a.download = `shift-panic-hardcore-seed-${state.seed}.json`;
         a.click();
         URL.revokeObjectURL(a.href);
       });
