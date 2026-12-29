@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Shift Panic: Abyssal Logistics — Hardcore</title>
+    <title>Shift Panic: Abyssal Logistics — Endless</title>
     <style>
       :root {
         --bg: #070d18;
@@ -27,7 +27,7 @@
         line-height: 1.4;
       }
       .wrap {
-        max-width: 1020px;
+        max-width: 1040px;
         margin: 0 auto;
         padding: 16px 14px 36px;
       }
@@ -50,7 +50,7 @@
       }
       .hud {
         display: grid;
-        grid-template-columns: repeat(5, minmax(105px, 1fr));
+        grid-template-columns: repeat(6, minmax(95px, 1fr));
         gap: 8px;
         margin-bottom: 12px;
       }
@@ -61,13 +61,13 @@
         padding: 10px 12px;
       }
       .k {
-        font-size: 0.7rem;
+        font-size: 0.68rem;
         text-transform: uppercase;
         color: var(--muted);
         letter-spacing: 0.05em;
       }
       .v {
-        font-size: 1.2rem;
+        font-size: 1.18rem;
         font-weight: 700;
         margin-top: 2px;
       }
@@ -169,9 +169,12 @@
         font-weight: 600;
         color: var(--warn);
       }
+      .banner.gameover {
+        color: var(--danger);
+      }
       .log {
         margin-top: 12px;
-        max-height: 195px;
+        max-height: 205px;
         overflow-y: auto;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
         font-size: 0.8rem;
@@ -198,9 +201,8 @@
         color: #6ee7b7;
       }
       .tag.PANIC_CONTACT,
-      .tag.STOCK_EMPTY,
-      .tag.SHIELD_DOWN,
-      .tag.CREW_EXHAUSTED {
+      .tag.STOCK_LOST,
+      .tag.DOCK_LOCKED {
         background: #7f1d1d;
         color: #fca5a5;
       }
@@ -214,9 +216,9 @@
     <div class="wrap">
       <header>
         <div>
-          <h1>Shift Panic: Abyssal Logistics <span style="color: var(--danger)">[HARDCORE]</span></h1>
+          <h1>Shift Panic: Abyssal Logistics <span style="color: var(--accent)">[ENDLESS]</span></h1>
           <p class="sub">
-            Boucliers à charge limitée, fatigue humaine, ruptures de stock et 2 Undo max par shift.
+            Tours illimités · Défaite si le stock passe &lt; 0 · Swap au drop · Contagion latérale · Préavis de vague.
           </p>
         </div>
         <div class="top-controls">
@@ -229,14 +231,14 @@
       <section class="hud">
         <div class="card">
           <div class="k">Tour</div>
-          <div class="v" id="hudTurn">0 / 8</div>
+          <div class="v" id="hudTurn">0 (∞)</div>
         </div>
         <div class="card">
           <div class="k">Score SLA</div>
           <div class="v" id="hudSla">100</div>
         </div>
         <div class="card">
-          <div class="k">Stock</div>
+          <div class="k">Stock (max 30)</div>
           <div class="v" id="hudStock">18</div>
         </div>
         <div class="card">
@@ -244,7 +246,11 @@
           <div class="v" id="hudUndo">2</div>
         </div>
         <div class="card">
-          <div class="k">Panique (seuil 65%)</div>
+          <div class="k">Grade</div>
+          <div class="v" id="hudGrade">A</div>
+        </div>
+        <div class="card">
+          <div class="k">Panique (65%)</div>
           <div class="v" id="hudPanic">30%</div>
           <div class="bar"><i id="panicBar"></i></div>
         </div>
@@ -272,8 +278,8 @@
 
     <script>
       const SCENARIO = {
-        id: 'shift-01-hardcore',
-        maxTurns: 8,
+        id: 'shift-endless',
+        maxStock: 30,
         initialConsumables: 18,
         initialPanic: 30,
         panicThreshold: 65,
@@ -282,18 +288,26 @@
       };
 
       const SLOTS = ['06:00', '08:30', '10:45', '12:00'];
+      const HUMANS = ['hum-1', 'hum-2', 'hum-3'];
+      const CONTRACTS = [
+        { id: 'calm', label: 'Contrat : Panique < 60%', bonus: 12 },
+        { id: 'abyss', label: 'Contrat : ≥ 1 quai Abyssal', bonus: 10 },
+        { id: 'fork', label: 'Contrat : ≥ 1 Humain + Chariot', bonus: 14 },
+      ];
 
       const DOCK_DEFAULTS = [
         { dockId: 'dock-1', crewId: 'hum-1', rigId: 'rig-shield', slot: '06:00' },
         { dockId: 'dock-2', crewId: 'hum-2', rigId: 'rig-forklift', slot: '08:30' },
-        { dockId: 'dock-3', crewId: 'hum-3', rigId: 'rig-shield', slot: '10:45' },
+        { dockId: 'dock-3', crewId: 'aby-3', rigId: 'rig-abyss', slot: '10:45' },
       ];
 
       const DOCK_RECTS = [
-        { x: 48, y: 92, w: 268, h: 310 },
-        { x: 346, y: 92, w: 268, h: 310 },
-        { x: 644, y: 92, w: 268, h: 310 },
+        { x: 48, y: 84, w: 268, h: 284 },
+        { x: 346, y: 84, w: 268, h: 284 },
+        { x: 644, y: 84, w: 268, h: 284 },
       ];
+
+      const REST_RECT = { x: 48, y: 392, w: 864, h: 118 };
 
       function createSeededRng(seed) {
         let s = seed >>> 0;
@@ -305,6 +319,22 @@
         };
       }
 
+      function predictWave(seed, turn) {
+        const rng = createSeededRng(seed + turn * 7919);
+        const roll = rng();
+        if (turn < 2 || roll >= 0.45) return null;
+        const dockIdx = Math.floor(rng() * 3);
+        return { dockIdx, crewId: `aby-${dockIdx + 1}` };
+      }
+
+      function computeGrade(st) {
+        if (st.gameOver) return 'F';
+        if (st.slaScore >= 240 && st.turn >= 10) return 'S';
+        if (st.slaScore >= 160 && st.turn >= 6) return 'A';
+        if (st.slaScore >= 90) return 'B';
+        return 'C';
+      }
+
       function cloneSnap(st) {
         return {
           seed: st.seed,
@@ -313,9 +343,14 @@
           panicLevel: st.panicLevel,
           consumables: st.consumables,
           undoLeft: st.undoLeft,
+          gameOver: st.gameOver,
           shieldCharge: { ...st.shieldCharge },
+          forkWear: { ...st.forkWear },
+          dockLock: [...st.dockLock],
           crewFatigue: { ...st.crewFatigue },
           assignments: st.assignments.map((a) => ({ ...a })),
+          restingCrew: [...st.restingCrew],
+          contractIdx: st.contractIdx,
         };
       }
 
@@ -328,114 +363,174 @@
           panicLevel: SCENARIO.initialPanic,
           consumables: SCENARIO.initialConsumables,
           undoLeft: SCENARIO.maxUndo,
-          shieldCharge: {
-            'dock-1': 100,
-            'dock-2': 70,
-            'dock-3': 100,
-          },
-          crewFatigue: {
-            'hum-1': 0,
-            'hum-2': 0,
-            'hum-3': 0,
-          },
+          gameOver: false,
+          shieldCharge: { 'dock-1': 100, 'dock-2': 75, 'dock-3': 100 },
+          forkWear: { 'dock-1': 0, 'dock-2': 0, 'dock-3': 0 },
+          dockLock: [0, 0, 0],
+          crewFatigue: { 'hum-1': 0, 'hum-2': 0, 'hum-3': 0 },
           assignments: DOCK_DEFAULTS.map((d) => ({ ...d })),
+          restingCrew: [],
+          contractIdx: seed % CONTRACTS.length,
           history: [],
           auditLog: [
             {
               turn: 0,
               code: 'RUN_STARTED',
-              detail: `HARDCORE lancé (seed=${seed}, stock=18, seuil=65%)`,
+              detail: `ENDLESS lancé (seed=${seed}, défaite si stock < 0)`,
             },
           ],
         };
       }
 
-      function stepTurn(st, nextAssignments) {
+      function stepTurn(st, nextAssignments, nextResting) {
+        if (st.gameOver) return st;
+
         const rng = createSeededRng(st.seed + st.turn * 7919);
-        const surgeRoll = rng();
+        const waveRoll = rng();
         const history = [...st.history.slice(-19), cloneSnap(st)];
 
         const shieldCharge = { ...st.shieldCharge };
+        const forkWear = { ...st.forkWear };
         const crewFatigue = { ...st.crewFatigue };
+        const dockLock = st.dockLock.map((v) => Math.max(0, v - 1));
         const assignments = nextAssignments.map((a) => ({ ...a }));
+        const restingCrew = [...nextResting];
 
         let panicDelta = -4;
-        let extraCost = 0;
-        let events = [];
+        let stockDelta = 0;
+        let slaDelta = 0;
+        const events = [];
 
-        // Vague abyssale forcée sur un quai si tirage <= 0.45 et tour >= 2
-        if (st.turn >= 2 && surgeRoll < 0.45) {
-          const surgeDock = Math.floor(rng() * assignments.length);
-          assignments[surgeDock].crewId = `aby-${surgeDock + 1}`;
-          panicDelta += 12;
-          events.push(`vague abyssale sur DOCK-${surgeDock + 1}`);
+        // Créneaux non choisis -> récupération fatigue
+        const activeSlots = new Set(assignments.map((a) => a.slot));
+        const unpickedSlots = SLOTS.filter((s) => !activeSlots.has(s));
+        if (unpickedSlots.length > 0) {
+          HUMANS.forEach((h) => {
+            crewFatigue[h] = Math.max(0, (crewFatigue[h] ?? 0) - 1);
+          });
+          events.push(`créneau libre (-1 fatigue)`);
         }
 
-        let hasDirectContact = false;
+        // Humains hors quai -> repos
+        restingCrew.forEach((h) => {
+          if (h.startsWith('hum-')) {
+            crewFatigue[h] = Math.max(0, (crewFatigue[h] ?? 0) - 1);
+          }
+        });
+
+        // Vague abyssale (télégraphiée au tour précédent)
+        if (st.turn >= 2 && waveRoll < 0.45) {
+          const surgeDock = Math.floor(rng() * assignments.length);
+          if (dockLock[surgeDock] === 0) {
+            assignments[surgeDock].crewId = `aby-${surgeDock + 1}`;
+            panicDelta += 10;
+            events.push(`vague DOCK-${surgeDock + 1}`);
+          }
+        }
+
+        const contactDocks = new Set();
+        let hasAbyssal = false;
+        let hasForkHuman = false;
 
         assignments.forEach((a, idx) => {
           const dockKey = a.dockId;
+          const isLocked = st.dockLock[idx] > 0;
           const isHuman = a.crewId.startsWith('hum-');
+          const isAbyssal = a.crewId.startsWith('aby-');
           const charge = shieldCharge[dockKey] ?? 0;
 
-          if (isHuman) {
-            const f = (crewFatigue[a.crewId] ?? 0) + 1;
-            crewFatigue[a.crewId] = f;
-            if (f >= 3) {
-              panicDelta += 18;
-              events.push(`${a.crewId} épuisé (fatigue ${f})`);
-            }
-          } else {
-            // Repos des humains affectés à un quai abyssal
-            Object.keys(crewFatigue).forEach((k) => {
-              crewFatigue[k] = Math.max(0, crewFatigue[k] - 1);
-            });
+          if (isAbyssal) {
+            hasAbyssal = true;
+            stockDelta += 3;
+            shieldCharge[dockKey] = Math.min(100, charge + 20);
+            forkWear[dockKey] = Math.max(0, (forkWear[dockKey] ?? 0) - 35);
+            slaDelta += 4;
+            return;
           }
 
-          if (a.rigId === st.bufferRigId) {
-            if (charge < 35) {
-              hasDirectContact = true;
-              panicDelta += 26;
-              events.push(`bouclier ${dockKey} en surchauffe (${charge}%)`);
+          if (isHuman) {
+            stockDelta -= isLocked ? 2 : 1;
+            const usesFork = a.rigId === 'rig-forklift';
+            const usesShield = a.rigId === 'rig-shield';
+
+            if (usesFork) {
+              const wear = (forkWear[dockKey] ?? 0) + 30;
+              forkWear[dockKey] = Math.min(100, wear);
+              crewFatigue[a.crewId] = Math.min(5, (crewFatigue[a.crewId] ?? 0) + 1);
+              if (wear >= 100) {
+                contactDocks.add(idx);
+                dockLock[idx] = 1;
+                panicDelta += 16;
+                slaDelta -= 8;
+                events.push(`chariot DOCK-${idx + 1} HS (consigné 1T)`);
+              } else {
+                hasForkHuman = true;
+                slaDelta += 18;
+              }
+            } else if (usesShield) {
+              if (charge < 35) {
+                contactDocks.add(idx);
+                panicDelta += 24;
+                slaDelta -= 10;
+              } else {
+                shieldCharge[dockKey] = Math.max(0, charge - 35);
+                stockDelta -= 1;
+                crewFatigue[a.crewId] = Math.min(5, (crewFatigue[a.crewId] ?? 0) + 1);
+                slaDelta += 8;
+              }
             } else {
-              shieldCharge[dockKey] = Math.max(0, charge - 35);
-              extraCost += 1;
+              contactDocks.add(idx);
+              panicDelta += 22;
+              slaDelta -= 8;
+              crewFatigue[a.crewId] = Math.min(5, (crewFatigue[a.crewId] ?? 0) + 1);
             }
-          } else {
-            // Recharge lente du bouclier quand il n'est pas utilisé en tampon
-            shieldCharge[dockKey] = Math.min(100, charge + 20);
-            if (isHuman) {
-              hasDirectContact = true;
-              panicDelta += 24;
-              events.push(`contact direct ${dockKey}`);
+
+            if ((crewFatigue[a.crewId] ?? 0) >= 3) {
+              contactDocks.add(idx);
+              panicDelta += 16;
+              slaDelta -= 12;
+              events.push(`${a.crewId} épuisé`);
             }
           }
         });
 
-        if (surgeRoll < 0.22) {
-          panicDelta += 10;
-          events.push('panne convoyeur');
+        // Contagion latérale sur les quais voisins
+        contactDocks.forEach((idx) => {
+          if (idx > 0) panicDelta += 6;
+          if (idx < assignments.length - 1) panicDelta += 6;
+        });
+        if (contactDocks.size > 0) {
+          events.push(`contact ${[...contactDocks].map((i) => `DOCK-${i + 1}`).join(',')}`);
         }
 
         const panicLevel = Math.max(0, Math.min(100, st.panicLevel + panicDelta));
-        const totalCost = assignments.length + extraCost;
-        const consumables = Math.max(0, st.consumables - totalCost);
+        const rawStock = st.consumables + stockDelta;
+        const gameOver = rawStock < 0;
+        const consumables = gameOver ? rawStock : Math.min(st.maxStock, rawStock);
 
-        const isOverPanic = panicLevel >= st.panicThreshold;
-        const isOutOfStock = consumables === 0;
-        let slaDelta = 10;
-        if (hasDirectContact) slaDelta -= 12;
-        if (isOverPanic) slaDelta -= 22;
-        if (isOutOfStock) slaDelta -= 25;
+        const contract = CONTRACTS[st.contractIdx];
+        const contractOk =
+          (contract.id === 'calm' && panicLevel < 60) ||
+          (contract.id === 'abyss' && hasAbyssal) ||
+          (contract.id === 'fork' && hasForkHuman);
+        if (contractOk) {
+          slaDelta += contract.bonus;
+          events.push(`contrat OK (+${contract.bonus})`);
+        }
+
+        if (panicLevel >= st.panicThreshold) slaDelta -= 20;
+        if (gameOver) slaDelta -= 40;
 
         const turn = st.turn + 1;
-        const code = isOutOfStock
-          ? 'STOCK_EMPTY'
-          : hasDirectContact
+        const code = gameOver
+          ? 'STOCK_LOST'
+          : contactDocks.size > 0
             ? 'PANIC_CONTACT'
             : 'SLOT_CLEARED';
 
-        const detail = `panique=${panicLevel}%, stock=${consumables} (-${totalCost}), sla=${st.slaScore + slaDelta}${events.length ? ' | ' + events.join(', ') : ''}`;
+        const signStock = stockDelta >= 0 ? `+${stockDelta}` : `${stockDelta}`;
+        const signSla = slaDelta >= 0 ? `+${slaDelta}` : `${slaDelta}`;
+        const detail = `panique=${panicLevel}%, stock=${consumables} (${signStock}), sla=${st.slaScore + slaDelta} (${signSla})${events.length ? ' | ' + events.join(', ') : ''}`;
 
         return {
           ...st,
@@ -443,9 +538,14 @@
           slaScore: st.slaScore + slaDelta,
           panicLevel,
           consumables,
+          gameOver,
           shieldCharge,
+          forkWear,
+          dockLock,
           crewFatigue,
           assignments,
+          restingCrew,
+          contractIdx: (st.contractIdx + 1) % CONTRACTS.length,
           history,
           auditLog: [...st.auditLog, { turn, code, detail }],
         };
@@ -498,7 +598,7 @@
             dockIdx,
             value: a.crewId,
             x: r.x + 84,
-            y: r.y + 150,
+            y: r.y + 148,
             radius: 30,
           });
           pawns.push({
@@ -507,25 +607,63 @@
             dockIdx,
             value: a.rigId,
             x: r.x + 190,
-            y: r.y + 162,
+            y: r.y + 160,
             radius: 38,
+          });
+        });
+
+        state.restingCrew.forEach((crewId, i) => {
+          pawns.push({
+            id: `rest-${i}-${crewId}`,
+            kind: 'crew',
+            dockIdx: -1,
+            value: crewId,
+            x: REST_RECT.x + 95 + i * 130,
+            y: REST_RECT.y + 68,
+            radius: 30,
           });
         });
       }
 
-      function snapPawnToDock(pawn, dockIdx) {
-        const r = DOCK_RECTS[dockIdx];
-        pawn.dockIdx = dockIdx;
-        if (pawn.kind === 'crew') {
-          pawn.x = r.x + 84;
-          pawn.y = r.y + 150;
-          state.assignments[dockIdx].crewId = pawn.value;
-        } else {
-          pawn.x = r.x + 190;
-          pawn.y = r.y + 162;
-          state.assignments[dockIdx].rigId = pawn.value;
+      function applyPawnDrop(pawn, dropDock, inRest) {
+        if (state.gameOver) return;
+        const prevDock = pawn.dockIdx;
+
+        if (pawn.kind === 'crew' && inRest) {
+          if (prevDock >= 0) state.assignments[prevDock].crewId = 'aby-1';
+          if (pawn.value.startsWith('hum-') && !state.restingCrew.includes(pawn.value)) {
+            state.restingCrew.push(pawn.value);
+          }
+          syncPawnsFromState();
+          banner.textContent = `${pawn.value} en repos (-1 fatigue au tour).`;
+          return;
         }
-        selectedDock = dockIdx;
+
+        if (dropDock >= 0) {
+          if (prevDock >= 0 && prevDock !== dropDock) {
+            // Swap atomique entre deux quais
+            if (pawn.kind === 'crew') {
+              const tmp = state.assignments[dropDock].crewId;
+              state.assignments[dropDock].crewId = pawn.value;
+              state.assignments[prevDock].crewId = tmp;
+              banner.textContent = `Swap équipage DOCK-${prevDock + 1} ↔ DOCK-${dropDock + 1}.`;
+            } else {
+              const tmp = state.assignments[dropDock].rigId;
+              state.assignments[dropDock].rigId = pawn.value;
+              state.assignments[prevDock].rigId = tmp;
+              banner.textContent = `Swap engin DOCK-${prevDock + 1} ↔ DOCK-${dropDock + 1}.`;
+            }
+          } else {
+            if (prevDock < 0) {
+              state.restingCrew = state.restingCrew.filter((c) => c !== pawn.value);
+            }
+            if (pawn.kind === 'crew') state.assignments[dropDock].crewId = pawn.value;
+            else state.assignments[dropDock].rigId = pawn.value;
+            banner.textContent = `${pawn.value} → DOCK-${dropDock + 1}.`;
+          }
+          selectedDock = dropDock;
+          syncPawnsFromState();
+        }
       }
 
       const TOKENS = [
@@ -533,8 +671,8 @@
         { type: 'crew', value: 'hum-2', label: '👷 Humain 2' },
         { type: 'crew', value: 'hum-3', label: '👷 Humain 3' },
         { type: 'crew', value: 'aby-1', label: '🐙 Abyssal 1' },
+        { type: 'rig', value: 'rig-forklift', label: '🚜 Chariot (+SLA)' },
         { type: 'rig', value: 'rig-shield', label: '🛡️ Bouclier' },
-        { type: 'rig', value: 'rig-forklift', label: '🚜 Chariot' },
         { type: 'rig', value: 'rig-abyss', label: '👾 Engin abyssal' },
       ];
 
@@ -607,18 +745,20 @@
         ctx.restore();
       }
 
-      function drawRig(x, y, rigId, t, isDragged, charge) {
+      function drawRig(x, y, rigId, t, isDragged, charge, wear) {
         ctx.save();
         ctx.translate(x, y);
         if (isDragged) ctx.scale(1.1, 1.1);
         const lowShield = rigId === 'rig-shield' && charge < 35;
-        const color = lowShield
-          ? '#ef4444'
-          : rigId === 'rig-shield'
-            ? '#0ea5e9'
-            : rigId === 'rig-forklift'
-              ? '#eab308'
-              : '#ec4899';
+        const highWear = rigId === 'rig-forklift' && wear >= 70;
+        const color =
+          lowShield || highWear
+            ? '#ef4444'
+            : rigId === 'rig-shield'
+              ? '#0ea5e9'
+              : rigId === 'rig-forklift'
+                ? '#eab308'
+                : '#ec4899';
         ctx.fillStyle = color;
         ctx.fillRect(-34, -14, 68, 28);
         ctx.fillStyle = '#0f172a';
@@ -640,8 +780,15 @@
       }
 
       function findDockAt(x, y) {
-        return DOCK_RECTS.findIndex(
-          (r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+        return DOCK_RECTS.findIndex((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      }
+
+      function isInRestAt(x, y) {
+        return (
+          x >= REST_RECT.x &&
+          x <= REST_RECT.x + REST_RECT.w &&
+          y >= REST_RECT.y &&
+          y <= REST_RECT.y + REST_RECT.h
         );
       }
 
@@ -659,35 +806,37 @@
         ctx.fillStyle = '#0c1627';
         ctx.fillRect(0, 0, w, h);
 
-        const waterGrad = ctx.createLinearGradient(0, 425, 0, h);
-        waterGrad.addColorStop(0, '#09223a');
-        waterGrad.addColorStop(1, '#040c16');
-        ctx.fillStyle = waterGrad;
-        ctx.fillRect(0, 425, w, h - 425);
-
         ctx.fillStyle = '#13223b';
         ctx.fillRect(0, 0, w, 58);
         ctx.fillStyle = '#e2e8f0';
-        ctx.font = '700 18px system-ui, sans-serif';
-        ctx.fillText('QUAI NORD — MODE HARDCORE', 24, 36);
+        ctx.font = '700 15.5px system-ui, sans-serif';
+        const wave = predictWave(state.seed, state.turn);
+        const contract = CONTRACTS[state.contractIdx];
+        const waveText = wave ? `ALERTE VAGUE → DOCK-${wave.dockIdx + 1}` : 'Pas de vague prédite';
+        ctx.fillText(`${contract.label}  |  ${waveText}`, 20, 36);
 
         const hoveredDock = dragState ? findDockAt(dragState.pawn.x, dragState.pawn.y) : -1;
+        const hoveredRest = dragState ? isInRestAt(dragState.pawn.x, dragState.pawn.y) : false;
 
         state.assignments.forEach((a, idx) => {
           const r = DOCK_RECTS[idx];
           const charge = state.shieldCharge[a.dockId] ?? 0;
+          const wear = state.forkWear[a.dockId] ?? 0;
+          const isLocked = state.dockLock[idx] > 0;
           const isHuman = a.crewId.startsWith('hum-');
-          const isContact = isHuman && (a.rigId !== state.bufferRigId || charge < 35);
+          const isContact = isHuman && ((a.rigId === 'rig-shield' && charge < 35) || a.rigId === 'rig-abyss');
 
-          ctx.fillStyle = isContact ? '#2b1322' : '#132036';
+          ctx.fillStyle = isLocked ? '#2a1d14' : isContact ? '#2b1322' : '#132036';
           ctx.strokeStyle =
             hoveredDock === idx
               ? '#22c55e'
               : selectedDock === idx
                 ? '#38bdf8'
-                : isContact
-                  ? '#ef4444'
-                  : '#2c4266';
+                : isLocked
+                  ? '#f59e0b'
+                  : isContact
+                    ? '#ef4444'
+                    : '#2c4266';
           ctx.lineWidth = hoveredDock === idx || selectedDock === idx ? 3.5 : 2;
           ctx.beginPath();
           ctx.roundRect(r.x, r.y, r.w, r.h, 12);
@@ -695,23 +844,43 @@
           ctx.stroke();
 
           ctx.fillStyle = '#f8fafc';
-          ctx.font = '700 16px system-ui, sans-serif';
-          ctx.fillText(`${a.dockId.toUpperCase()} • ${a.slot} • Bouclier ${charge}%`, r.x + 14, r.y + 30);
+          ctx.font = '700 14.5px system-ui, sans-serif';
+          ctx.fillText(`${a.dockId.toUpperCase()} • ${a.slot} • Bouclier ${charge}%`, r.x + 12, r.y + 28);
 
           const fatigue = state.crewFatigue[a.crewId] ?? 0;
-          ctx.fillStyle = isContact ? '#fca5a5' : '#94a3b8';
-          ctx.font = '600 13px system-ui, sans-serif';
+          ctx.fillStyle = isLocked ? '#fcd34d' : a.crewId.startsWith('aby-') ? '#6ee7b7' : '#94a3b8';
+          ctx.font = '600 12.5px system-ui, sans-serif';
           ctx.fillText(
-            isContact ? '⚠ RISQUE CRITIQUE' : `Fatigue ${a.crewId}: ${fatigue}/3`,
-            r.x + 14,
-            r.y + 54
+            isLocked
+              ? `CONSIGNÉ (${state.dockLock[idx]}T)`
+              : a.crewId.startsWith('aby-')
+                ? 'Abyssal : +3 stock'
+                : `Fatigue ${a.crewId}: ${fatigue}/3 · Usure ${wear}%`,
+            r.x + 12,
+            r.y + 52
           );
 
           ctx.fillStyle = '#cbd5e1';
-          ctx.font = '13px ui-monospace, monospace';
-          ctx.fillText(`Équipe: ${a.crewId}`, r.x + 14, r.y + 258);
-          ctx.fillText(`Engin:  ${a.rigId}`, r.x + 14, r.y + 282);
+          ctx.font = '12.5px ui-monospace, monospace';
+          ctx.fillText(`Équipe: ${a.crewId}`, r.x + 12, r.y + 244);
+          ctx.fillText(`Engin:  ${a.rigId}`, r.x + 12, r.y + 268);
         });
+
+        ctx.fillStyle = hoveredRest ? '#16324f' : '#0e1a2e';
+        ctx.strokeStyle = hoveredRest ? '#22c55e' : '#2d476e';
+        ctx.lineWidth = hoveredRest ? 3 : 1.8;
+        ctx.beginPath();
+        ctx.roundRect(REST_RECT.x, REST_RECT.y, REST_RECT.w, REST_RECT.h, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#93c5fd';
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.fillText(
+          'ZONE DE REPOS (HORS QUAI) — Glisse un humain ici pour -1 fatigue au tour',
+          REST_RECT.x + 16,
+          REST_RECT.y + 24
+        );
 
         const ordered = [...pawns].sort((a, b) =>
           dragState && dragState.pawn.id === a.id ? 1 : dragState && dragState.pawn.id === b.id ? -1 : 0
@@ -719,11 +888,19 @@
 
         ordered.forEach((p) => {
           const isDragged = Boolean(dragState && dragState.pawn.id === p.id);
-          const dockId = state.assignments[p.dockIdx].dockId;
+          const dockId = p.dockIdx >= 0 ? state.assignments[p.dockIdx].dockId : 'dock-1';
           if (p.kind === 'crew') {
             drawWorker(p.x, p.y, p.value, now, isDragged, state.crewFatigue[p.value] ?? 0);
           } else {
-            drawRig(p.x, p.y, p.value, now, isDragged, state.shieldCharge[dockId] ?? 0);
+            drawRig(
+              p.x,
+              p.y,
+              p.value,
+              now,
+              isDragged,
+              state.shieldCharge[dockId] ?? 0,
+              state.forkWear[dockId] ?? 0
+            );
           }
         });
 
@@ -746,6 +923,7 @@
       }
 
       canvas.addEventListener('pointerdown', (e) => {
+        if (state.gameOver) return;
         const pt = canvasCoords(e);
         const hitPawn = [...pawns]
           .reverse()
@@ -762,7 +940,7 @@
             originY: hitPawn.y,
             moved: false,
           };
-          selectedDock = hitPawn.dockIdx;
+          if (hitPawn.dockIdx >= 0) selectedDock = hitPawn.dockIdx;
           return;
         }
 
@@ -770,10 +948,13 @@
         if (dockIdx !== -1) {
           selectedDock = dockIdx;
           if (selectedToken) {
-            const targetPawn = pawns.find((p) => p.dockIdx === dockIdx && p.kind === selectedToken.type);
-            if (targetPawn) targetPawn.value = selectedToken.value;
-            if (selectedToken.type === 'crew') state.assignments[dockIdx].crewId = selectedToken.value;
-            else state.assignments[dockIdx].rigId = selectedToken.value;
+            if (selectedToken.type === 'crew') {
+              state.restingCrew = state.restingCrew.filter((c) => c !== selectedToken.value);
+              state.assignments[dockIdx].crewId = selectedToken.value;
+            } else {
+              state.assignments[dockIdx].rigId = selectedToken.value;
+            }
+            syncPawnsFromState();
           }
         }
       });
@@ -794,9 +975,9 @@
         if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
         const { pawn, originX, originY, moved } = dragState;
         const dropDock = findDockAt(pawn.x, pawn.y);
-        if (dropDock !== -1) {
-          snapPawnToDock(pawn, dropDock);
-          if (moved) banner.textContent = `${pawn.value} → DOCK-${dropDock + 1}.`;
+        const inRest = isInRestAt(pawn.x, pawn.y);
+        if (moved && (dropDock !== -1 || (inRest && pawn.kind === 'crew'))) {
+          applyPawnDrop(pawn, dropDock, inRest);
         } else {
           pawn.x = originX;
           pawn.y = originY;
@@ -808,10 +989,11 @@
       canvas.addEventListener('pointercancel', finishDrag);
 
       function renderHud() {
-        document.getElementById('hudTurn').textContent = `${state.turn} / ${state.maxTurns}`;
+        document.getElementById('hudTurn').textContent = `${state.turn} (∞)`;
         document.getElementById('hudSla').textContent = String(state.slaScore);
         document.getElementById('hudStock').textContent = String(state.consumables);
         document.getElementById('hudUndo').textContent = String(state.undoLeft);
+        document.getElementById('hudGrade').textContent = computeGrade(state);
         document.getElementById('hudPanic').textContent = `${state.panicLevel}%`;
 
         const bar = document.getElementById('panicBar');
@@ -819,8 +1001,13 @@
         bar.style.background =
           state.panicLevel >= state.panicThreshold ? 'var(--danger)' : state.panicLevel >= 45 ? 'var(--warn)' : 'var(--ok)';
 
-        document.getElementById('btnStep').disabled = state.turn >= state.maxTurns;
+        document.getElementById('btnStep').disabled = state.gameOver;
         document.getElementById('btnUndo').disabled = state.history.length === 0 || state.undoLeft <= 0;
+
+        banner.classList.toggle('gameover', state.gameOver);
+        if (state.gameOver) {
+          banner.textContent = `DÉFAITE — Stock < 0 (${state.consumables}) au tour ${state.turn} · SLA ${state.slaScore} · Grade ${computeGrade(state)}`;
+        }
 
         const logEl = document.getElementById('log');
         logEl.innerHTML = state.auditLog
@@ -830,29 +1017,27 @@
       }
 
       document.getElementById('btnStep').addEventListener('click', () => {
-        if (state.turn >= state.maxTurns) return;
+        if (state.gameOver) return;
         const prevLen = state.auditLog.length;
-        state = stepTurn(state, state.assignments);
+        state = stepTurn(state, state.assignments, state.restingCrew);
         syncPawnsFromState();
         const last = state.auditLog[state.auditLog.length - 1];
         if (last && last.code !== 'SLOT_CLEARED' && state.auditLog.length > prevLen) {
-          shakeFrames = 16;
-          flashAlpha = 0.32;
+          shakeFrames = 18;
+          flashAlpha = 0.35;
         }
-        banner.textContent =
-          state.turn >= state.maxTurns
-            ? `Fin Hardcore — SLA ${state.slaScore} | Panique ${state.panicLevel}% | Stock ${state.consumables}`
-            : '';
         renderHud();
       });
 
       document.getElementById('btnUndo').addEventListener('click', () => {
         state = undoTurn(state);
         syncPawnsFromState();
+        if (!state.gameOver) banner.textContent = `Rollback effectué (${state.undoLeft} Undo restants).`;
         renderHud();
       });
 
       document.getElementById('btnSlot').addEventListener('click', () => {
+        if (state.gameOver) return;
         const item = state.assignments[selectedDock];
         const i = SLOTS.indexOf(item.slot);
         item.slot = SLOTS[(i + 1) % SLOTS.length];
@@ -864,7 +1049,8 @@
         seedInput.value = String(s);
         state = createInitialState(s);
         syncPawnsFromState();
-        banner.textContent = `Nouvelle partie Hardcore (seed=${s}).`;
+        banner.classList.remove('gameover');
+        banner.textContent = `Nouvelle partie Endless (seed=${s}).`;
         renderHud();
       });
 
@@ -872,7 +1058,7 @@
         const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `shift-panic-hardcore-seed-${state.seed}.json`;
+        a.download = `shift-panic-endless-seed-${state.seed}.json`;
         a.click();
         URL.revokeObjectURL(a.href);
       });
