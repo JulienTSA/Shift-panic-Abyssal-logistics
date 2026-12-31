@@ -3,11 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Shift Panic: Abyssal Logistics — Endless</title>
+    <title>Shift Panic: Abyssal Logistics — Endless Hardcore</title>
     <style>
       :root {
-        --bg: #070d18;
-        --panel: #101a2d;
+        --bg: #060c16;
+        --panel: rgba(16, 26, 45, 0.88);
         --border: #253654;
         --text: #e6eef8;
         --muted: #93a6c4;
@@ -59,6 +59,7 @@
         border: 1px solid var(--border);
         border-radius: 10px;
         padding: 10px 12px;
+        backdrop-filter: blur(6px);
       }
       .k {
         font-size: 0.68rem;
@@ -216,9 +217,9 @@
     <div class="wrap">
       <header>
         <div>
-          <h1>Shift Panic: Abyssal Logistics <span style="color: var(--accent)">[ENDLESS]</span></h1>
+          <h1>Shift Panic: Abyssal Logistics <span style="color: var(--accent)">[ENDLESS HARDCORE]</span></h1>
           <p class="sub">
-            Tours illimités · Défaite si le stock passe &lt; 0 · Swap au drop · Contagion latérale · Préavis de vague.
+            Tours illimités · Défaite si Stock &lt; 0 · Swap au drop · Pression et contagion abyssale · Choix de maintenance.
           </p>
         </div>
         <div class="top-controls">
@@ -267,6 +268,7 @@
           <button id="btnStep" class="primary">Lancer créneau (+1 tour)</button>
           <button id="btnUndo">Undo</button>
           <button id="btnSlot">Changer créneau quai</button>
+          <button id="btnMaint">Maint. aby : Bouclier</button>
           <button id="btnExport">Export JSON</button>
           <button id="btnShare">Copier lien</button>
         </div>
@@ -278,7 +280,7 @@
 
     <script>
       const SCENARIO = {
-        id: 'shift-endless',
+        id: 'shift-endless-hardcore',
         maxStock: 30,
         initialConsumables: 18,
         initialPanic: 30,
@@ -308,6 +310,14 @@
       ];
 
       const REST_RECT = { x: 48, y: 392, w: 864, h: 118 };
+
+      // Image d'entrepôt pour le fond du Canvas
+      const bgImage = new Image();
+      let bgReady = false;
+      bgImage.onload = () => { bgReady = true; };
+      bgImage.onerror = () => { bgReady = false; };
+      // Chargement direct du fond d'entrepôt
+      bgImage.src = './assets/quai-nord-bg.jpg';
 
       function createSeededRng(seed) {
         let s = seed >>> 0;
@@ -348,6 +358,7 @@
           forkWear: { ...st.forkWear },
           dockLock: [...st.dockLock],
           crewFatigue: { ...st.crewFatigue },
+          abyMaintenanceMode: { ...st.abyMaintenanceMode },
           assignments: st.assignments.map((a) => ({ ...a })),
           restingCrew: [...st.restingCrew],
           contractIdx: st.contractIdx,
@@ -368,6 +379,7 @@
           forkWear: { 'dock-1': 0, 'dock-2': 0, 'dock-3': 0 },
           dockLock: [0, 0, 0],
           crewFatigue: { 'hum-1': 0, 'hum-2': 0, 'hum-3': 0 },
+          abyMaintenanceMode: { 'dock-1': 'shield', 'dock-2': 'wear', 'dock-3': 'shield' },
           assignments: DOCK_DEFAULTS.map((d) => ({ ...d })),
           restingCrew: [],
           contractIdx: seed % CONTRACTS.length,
@@ -376,7 +388,7 @@
             {
               turn: 0,
               code: 'RUN_STARTED',
-              detail: `ENDLESS lancé (seed=${seed}, défaite si stock < 0)`,
+              detail: `ENDLESS HARDCORE lancé (seed=${seed}, défaite si stock < 0)`,
             },
           ],
         };
@@ -392,6 +404,7 @@
         const shieldCharge = { ...st.shieldCharge };
         const forkWear = { ...st.forkWear };
         const crewFatigue = { ...st.crewFatigue };
+        const abyMaintenanceMode = { ...st.abyMaintenanceMode };
         const dockLock = st.dockLock.map((v) => Math.max(0, v - 1));
         const assignments = nextAssignments.map((a) => ({ ...a }));
         const restingCrew = [...nextResting];
@@ -401,7 +414,6 @@
         let slaDelta = 0;
         const events = [];
 
-        // Créneaux non choisis -> récupération fatigue
         const activeSlots = new Set(assignments.map((a) => a.slot));
         const unpickedSlots = SLOTS.filter((s) => !activeSlots.has(s));
         if (unpickedSlots.length > 0) {
@@ -411,14 +423,12 @@
           events.push(`créneau libre (-1 fatigue)`);
         }
 
-        // Humains hors quai -> repos
         restingCrew.forEach((h) => {
           if (h.startsWith('hum-')) {
             crewFatigue[h] = Math.max(0, (crewFatigue[h] ?? 0) - 1);
           }
         });
 
-        // Vague abyssale (télégraphiée au tour précédent)
         if (st.turn >= 2 && waveRoll < 0.45) {
           const surgeDock = Math.floor(rng() * assignments.length);
           if (dockLock[surgeDock] === 0) {
@@ -442,8 +452,16 @@
           if (isAbyssal) {
             hasAbyssal = true;
             stockDelta += 3;
-            shieldCharge[dockKey] = Math.min(100, charge + 20);
-            forkWear[dockKey] = Math.max(0, (forkWear[dockKey] ?? 0) - 35);
+            panicDelta += 8;
+
+            const mMode = abyMaintenanceMode[dockKey] || 'shield';
+            if (mMode === 'shield') {
+              shieldCharge[dockKey] = Math.min(100, charge + 25);
+              events.push(`DOCK-${idx + 1} Abyssal : +3 stock · Maint. Bouclier (+25%)`);
+            } else {
+              forkWear[dockKey] = Math.max(0, (forkWear[dockKey] ?? 0) - 40);
+              events.push(`DOCK-${idx + 1} Abyssal : +3 stock · Maint. Usure (-40%)`);
+            }
             slaDelta += 4;
             return;
           }
@@ -494,7 +512,28 @@
           }
         });
 
-        // Contagion latérale sur les quais voisins
+        assignments.forEach((a, idx) => {
+          if (!a.crewId.startsWith('aby-')) return;
+          [-1, 1].forEach((offset) => {
+            const nIdx = idx + offset;
+            if (nIdx < 0 || nIdx >= assignments.length) return;
+            const neighbor = assignments[nIdx];
+            if (!neighbor.crewId.startsWith('hum-')) return;
+
+            const nCharge = shieldCharge[neighbor.dockId] ?? 0;
+            const shielded = neighbor.rigId === st.bufferRigId && nCharge >= 35;
+
+            if (shielded) {
+              panicDelta += 2;
+            } else {
+              panicDelta += 14;
+              slaDelta -= 6;
+              contactDocks.add(nIdx);
+              events.push(`pression abyssale → DOCK-${nIdx + 1} (+14% panique)`);
+            }
+          });
+        });
+
         contactDocks.forEach((idx) => {
           if (idx > 0) panicDelta += 6;
           if (idx < assignments.length - 1) panicDelta += 6;
@@ -543,6 +582,7 @@
           forkWear,
           dockLock,
           crewFatigue,
+          abyMaintenanceMode,
           assignments,
           restingCrew,
           contractIdx: (st.contractIdx + 1) % CONTRACTS.length,
@@ -575,6 +615,7 @@
       const ctx = canvas.getContext('2d');
       const banner = document.getElementById('banner');
       const seedInput = document.getElementById('seedInput');
+      const btnMaint = document.getElementById('btnMaint');
 
       const urlSeed = Number(new URLSearchParams(location.search).get('seed'));
       const initialSeed = Number.isFinite(urlSeed) && urlSeed > 0 ? urlSeed : 42069;
@@ -625,6 +666,15 @@
         });
       }
 
+      function syncMaintButton() {
+        const dockId = state.assignments[selectedDock].dockId;
+        const mode = state.abyMaintenanceMode[dockId] || 'shield';
+        btnMaint.textContent =
+          mode === 'shield'
+            ? `DOCK-${selectedDock + 1} : Maint. Bouclier`
+            : `DOCK-${selectedDock + 1} : Maint. Usure`;
+      }
+
       function applyPawnDrop(pawn, dropDock, inRest) {
         if (state.gameOver) return;
         const prevDock = pawn.dockIdx;
@@ -641,7 +691,6 @@
 
         if (dropDock >= 0) {
           if (prevDock >= 0 && prevDock !== dropDock) {
-            // Swap atomique entre deux quais
             if (pawn.kind === 'crew') {
               const tmp = state.assignments[dropDock].crewId;
               state.assignments[dropDock].crewId = pawn.value;
@@ -662,6 +711,7 @@
             banner.textContent = `${pawn.value} → DOCK-${dropDock + 1}.`;
           }
           selectedDock = dropDock;
+          syncMaintButton();
           syncPawnsFromState();
         }
       }
@@ -806,13 +856,29 @@
         ctx.fillStyle = '#0c1627';
         ctx.fillRect(0, 0, w, h);
 
-        ctx.fillStyle = '#13223b';
+        if (bgReady) {
+          ctx.save();
+          ctx.globalAlpha = 0.22;
+          const scale = Math.max(w / bgImage.width, h / bgImage.height);
+          const drawW = bgImage.width * scale;
+          const drawH = bgImage.height * scale;
+          ctx.drawImage(bgImage, (w - drawW) / 2, (h - drawH) / 2, drawW, drawH);
+          ctx.restore();
+
+          const veil = ctx.createLinearGradient(0, 0, 0, h);
+          veil.addColorStop(0, 'rgba(6, 12, 22, 0.45)');
+          veil.addColorStop(1, 'rgba(4, 10, 18, 0.72)');
+          ctx.fillStyle = veil;
+          ctx.fillRect(0, 0, w, h);
+        }
+
+        ctx.fillStyle = 'rgba(19, 34, 59, 0.85)';
         ctx.fillRect(0, 0, w, 58);
         ctx.fillStyle = '#e2e8f0';
-        ctx.font = '700 15.5px system-ui, sans-serif';
+        ctx.font = '700 15px system-ui, sans-serif';
         const wave = predictWave(state.seed, state.turn);
         const contract = CONTRACTS[state.contractIdx];
-        const waveText = wave ? `ALERTE VAGUE → DOCK-${wave.dockIdx + 1}` : 'Pas de vague prédite';
+        const waveText = wave ? `⚠ ALERTE VAGUE → DOCK-${wave.dockIdx + 1}` : 'Pas de vague imminente';
         ctx.fillText(`${contract.label}  |  ${waveText}`, 20, 36);
 
         const hoveredDock = dragState ? findDockAt(dragState.pawn.x, dragState.pawn.y) : -1;
@@ -826,7 +892,7 @@
           const isHuman = a.crewId.startsWith('hum-');
           const isContact = isHuman && ((a.rigId === 'rig-shield' && charge < 35) || a.rigId === 'rig-abyss');
 
-          ctx.fillStyle = isLocked ? '#2a1d14' : isContact ? '#2b1322' : '#132036';
+          ctx.fillStyle = isLocked ? 'rgba(42, 29, 20, 0.85)' : isContact ? 'rgba(43, 19, 34, 0.85)' : 'rgba(19, 32, 54, 0.82)';
           ctx.strokeStyle =
             hoveredDock === idx
               ? '#22c55e'
@@ -844,29 +910,33 @@
           ctx.stroke();
 
           ctx.fillStyle = '#f8fafc';
-          ctx.font = '700 14.5px system-ui, sans-serif';
+          ctx.font = '700 14px system-ui, sans-serif';
           ctx.fillText(`${a.dockId.toUpperCase()} • ${a.slot} • Bouclier ${charge}%`, r.x + 12, r.y + 28);
 
           const fatigue = state.crewFatigue[a.crewId] ?? 0;
           ctx.fillStyle = isLocked ? '#fcd34d' : a.crewId.startsWith('aby-') ? '#6ee7b7' : '#94a3b8';
-          ctx.font = '600 12.5px system-ui, sans-serif';
+          ctx.font = '600 12px system-ui, sans-serif';
+
+          const mMode = state.abyMaintenanceMode[a.dockId] || 'shield';
+          const maintLabel = mMode === 'shield' ? 'Maint: Bouclier (+25%)' : 'Maint: Chariot (-40%)';
+
           ctx.fillText(
             isLocked
               ? `CONSIGNÉ (${state.dockLock[idx]}T)`
               : a.crewId.startsWith('aby-')
-                ? 'Abyssal : +3 stock'
+                ? `Abyssal : +3 stock · ${maintLabel}`
                 : `Fatigue ${a.crewId}: ${fatigue}/3 · Usure ${wear}%`,
             r.x + 12,
             r.y + 52
           );
 
           ctx.fillStyle = '#cbd5e1';
-          ctx.font = '12.5px ui-monospace, monospace';
+          ctx.font = '12px ui-monospace, monospace';
           ctx.fillText(`Équipe: ${a.crewId}`, r.x + 12, r.y + 244);
           ctx.fillText(`Engin:  ${a.rigId}`, r.x + 12, r.y + 268);
         });
 
-        ctx.fillStyle = hoveredRest ? '#16324f' : '#0e1a2e';
+        ctx.fillStyle = hoveredRest ? 'rgba(22, 50, 79, 0.85)' : 'rgba(14, 26, 46, 0.85)';
         ctx.strokeStyle = hoveredRest ? '#22c55e' : '#2d476e';
         ctx.lineWidth = hoveredRest ? 3 : 1.8;
         ctx.beginPath();
@@ -875,9 +945,9 @@
         ctx.stroke();
 
         ctx.fillStyle = '#93c5fd';
-        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.font = '700 12.5px system-ui, sans-serif';
         ctx.fillText(
-          'ZONE DE REPOS (HORS QUAI) — Glisse un humain ici pour -1 fatigue au tour',
+          'ZONE DE REPOS (HORS QUAI) — Glisse un humain ici pour -1 fatigue par tour',
           REST_RECT.x + 16,
           REST_RECT.y + 24
         );
@@ -940,13 +1010,17 @@
             originY: hitPawn.y,
             moved: false,
           };
-          if (hitPawn.dockIdx >= 0) selectedDock = hitPawn.dockIdx;
+          if (hitPawn.dockIdx >= 0) {
+            selectedDock = hitPawn.dockIdx;
+            syncMaintButton();
+          }
           return;
         }
 
         const dockIdx = findDockAt(pt.x, pt.y);
         if (dockIdx !== -1) {
           selectedDock = dockIdx;
+          syncMaintButton();
           if (selectedToken) {
             if (selectedToken.type === 'crew') {
               state.restingCrew = state.restingCrew.filter((c) => c !== selectedToken.value);
@@ -1006,7 +1080,7 @@
 
         banner.classList.toggle('gameover', state.gameOver);
         if (state.gameOver) {
-          banner.textContent = `DÉFAITE — Stock < 0 (${state.consumables}) au tour ${state.turn} · SLA ${state.slaScore} · Grade ${computeGrade(state)}`;
+          banner.textContent = `DÉFAITE — Rupture de stock (${state.consumables}) au tour ${state.turn} · SLA ${state.slaScore} · Grade ${computeGrade(state)}`;
         }
 
         const logEl = document.getElementById('log');
@@ -1032,6 +1106,7 @@
       document.getElementById('btnUndo').addEventListener('click', () => {
         state = undoTurn(state);
         syncPawnsFromState();
+        syncMaintButton();
         if (!state.gameOver) banner.textContent = `Rollback effectué (${state.undoLeft} Undo restants).`;
         renderHud();
       });
@@ -1044,11 +1119,24 @@
         banner.textContent = `DOCK-${selectedDock + 1} → créneau ${item.slot}`;
       });
 
+      btnMaint.addEventListener('click', () => {
+        if (state.gameOver) return;
+        const dockId = state.assignments[selectedDock].dockId;
+        const current = state.abyMaintenanceMode[dockId] || 'shield';
+        state.abyMaintenanceMode[dockId] = current === 'shield' ? 'wear' : 'shield';
+        syncMaintButton();
+        banner.textContent =
+          state.abyMaintenanceMode[dockId] === 'shield'
+            ? `DOCK-${selectedDock + 1} : maintenance Bouclier (+25% / tour).`
+            : `DOCK-${selectedDock + 1} : maintenance Usure chariot (-40% / tour).`;
+      });
+
       document.getElementById('btnReset').addEventListener('click', () => {
         const s = Math.max(1, Number(seedInput.value) || 42069);
         seedInput.value = String(s);
         state = createInitialState(s);
         syncPawnsFromState();
+        syncMaintButton();
         banner.classList.remove('gameover');
         banner.textContent = `Nouvelle partie Endless (seed=${s}).`;
         renderHud();
@@ -1071,6 +1159,7 @@
       });
 
       syncPawnsFromState();
+      syncMaintButton();
       renderHud();
       requestAnimationFrame(renderCanvas);
     </script>
