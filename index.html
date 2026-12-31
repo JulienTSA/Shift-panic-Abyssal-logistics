@@ -858,7 +858,7 @@
 
         if (bgReady) {
           ctx.save();
-          ctx.globalAlpha = 0.22;
+          ctx.globalAlpha = 0.65;
           const scale = Math.max(w / bgImage.width, h / bgImage.height);
           const drawW = bgImage.width * scale;
           const drawH = bgImage.height * scale;
@@ -866,8 +866,8 @@
           ctx.restore();
 
           const veil = ctx.createLinearGradient(0, 0, 0, h);
-          veil.addColorStop(0, 'rgba(6, 12, 22, 0.45)');
-          veil.addColorStop(1, 'rgba(4, 10, 18, 0.72)');
+          veil.addColorStop(0, 'rgba(6, 12, 22, 0.15)');
+          veil.addColorStop(1, 'rgba(4, 10, 18, 0.35)');
           ctx.fillStyle = veil;
           ctx.fillRect(0, 0, w, h);
         }
